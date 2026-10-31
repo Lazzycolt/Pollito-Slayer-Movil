@@ -1,0 +1,16 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://Scripts/jefe.gd" id="1_character"]
+[ext_resource type="PackedScene" path="res://Assets/Jefes/manati.fbx" id="2_model"]
+[ext_resource type="AnimationLibrary" path="res://Animaciones/manati.res" id="3_anims"]
+
+[node name="Manatee" type="Node3D"]
+script = ExtResource("1_character")
+
+[node name="Model" parent="." instance=ExtResource("2_model")]
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+root_node = NodePath("../Model")
+libraries = {
+&"": ExtResource("3_anims")
+}

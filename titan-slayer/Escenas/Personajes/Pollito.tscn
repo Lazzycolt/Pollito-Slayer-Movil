@@ -1,0 +1,24 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://Scripts/pollito.gd" id="1_character"]
+[ext_resource type="PackedScene" path="res://Assets/Pollito/pollito.fbx" id="2_model"]
+[ext_resource type="AnimationLibrary" path="res://Animaciones/pollito.res" id="3_anims"]
+[ext_resource type="PackedScene" path="res://Assets/Pollito/guante_der.fbx" id="4_right_glove"]
+[ext_resource type="PackedScene" path="res://Assets/Pollito/guante_izq.fbx" id="5_left_glove"]
+
+[node name="Pollito" type="Node3D"]
+script = ExtResource("1_character")
+
+[node name="Model" parent="." instance=ExtResource("2_model")]
+
+[node name="RightGlove" parent="." instance=ExtResource("4_right_glove")]
+transform = Transform3D(0.866025, 0, -0.5, 0, 1, 0, 0.5, 0, 0.866025, -0.55, 0, 0.3)
+
+[node name="LeftGlove" parent="." instance=ExtResource("5_left_glove")]
+transform = Transform3D(0.866025, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866025, 0.55, 0, 0.3)
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+root_node = NodePath("../Model")
+libraries = {
+&"": ExtResource("3_anims")
+}

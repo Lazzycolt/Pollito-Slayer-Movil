@@ -1,0 +1,11 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://Assets/Pollito/Texturas/pollito_enojado_color.png" id="1_wnpmr"]
+[ext_resource type="Texture2D" path="res://Assets/Pollito/Texturas/pollito_normal.png" id="2_567a8"]
+
+[resource]
+resource_name = "PollitoAngry"
+albedo_texture = ExtResource("1_wnpmr")
+metallic_specular = 0.3
+normal_enabled = true
+normal_texture = ExtResource("2_567a8")

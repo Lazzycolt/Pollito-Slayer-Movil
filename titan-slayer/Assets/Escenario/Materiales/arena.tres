@@ -1,0 +1,16 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://Assets/Escenario/Texturas/arena_color.jpg" id="1_cta36"]
+[ext_resource type="Texture2D" path="res://Assets/Escenario/Texturas/arena_ao.jpg" id="2_0eaw7"]
+[ext_resource type="Texture2D" path="res://Assets/Escenario/Texturas/arena_normal.jpg" id="3_41h4a"]
+[ext_resource type="Texture2D" path="res://Assets/Escenario/Texturas/arena_rough.jpg" id="4_guy4j"]
+
+[resource]
+resource_name = "Sand"
+albedo_texture = ExtResource("1_cta36")
+roughness_texture = ExtResource("4_guy4j")
+normal_enabled = true
+normal_texture = ExtResource("3_41h4a")
+ao_enabled = true
+ao_texture = ExtResource("2_0eaw7")
+uv1_scale = Vector3(15, 15, 1)

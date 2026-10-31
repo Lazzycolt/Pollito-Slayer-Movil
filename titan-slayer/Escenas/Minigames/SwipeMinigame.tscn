@@ -1,0 +1,7 @@
+[gd_scene format=3 uid="uid://c8swpmg1n1gm"]
+
+[ext_resource type="Script" uid="uid://dc0hv1lyej2qj" path="res://Scripts/swipe_minigame.gd" id="1_swipe"]
+
+[node name="SwipeMinigame" type="CanvasLayer" unique_id=583300319]
+layer = 2
+script = ExtResource("1_swipe")

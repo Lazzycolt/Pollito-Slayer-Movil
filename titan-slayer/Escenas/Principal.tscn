@@ -1,0 +1,238 @@
+[gd_scene format=3 uid="uid://bl1dtl57353sp"]
+
+[ext_resource type="Material" path="res://Assets/Escenario/Materiales/arena.tres" id="1_sand"]
+[ext_resource type="Script" uid="uid://b6np6lmny4ku0" path="res://Scripts/rotar.gd" id="3_rotate"]
+[ext_resource type="PackedScene" path="res://Escenas/Personajes/Pollito.tscn" id="4_pollito"]
+[ext_resource type="Script" uid="uid://d0q86s24ehwb5" path="res://Scripts/principal.gd" id="5_main"]
+
+[sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
+sky_top_color = Color(0.32, 0.56, 0.86, 1)
+sky_horizon_color = Color(0.78, 0.86, 0.93, 1)
+ground_bottom_color = Color(0.52, 0.45, 0.35, 1)
+ground_horizon_color = Color(0.78, 0.86, 0.93, 1)
+
+[sub_resource type="Sky" id="Sky_1"]
+sky_material = SubResource("Sky_mat")
+
+[sub_resource type="Environment" id="Env_1"]
+background_mode = 2
+sky = SubResource("Sky_1")
+ambient_light_source = 2
+ambient_light_color = Color(0.62, 0.72, 0.85, 1)
+ambient_light_energy = 0.45
+reflected_light_source = 1
+
+[sub_resource type="PlaneMesh" id="Floor_mesh"]
+material = ExtResource("1_sand")
+size = Vector2(60, 60)
+
+[sub_resource type="BoxShape3D" id="Floor_col"]
+size = Vector3(60, 0.2, 60)
+
+[sub_resource type="CylinderMesh" id="Pedestal_mesh"]
+top_radius = 1.6
+bottom_radius = 1.7
+height = 0.15
+
+[sub_resource type="StandardMaterial3D" id="Pedestal_mat"]
+albedo_color = Color(0.45, 0.33, 0.24, 1)
+roughness = 0.9
+
+[sub_resource type="StyleBoxFlat" id="HealthBar_bg"]
+bg_color = Color(0.1, 0.08, 0.08, 0.75)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="HealthBar_fill"]
+bg_color = Color(0.86, 0.2, 0.18, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[node name="Main" type="Node3D" unique_id=585320742]
+script = ExtResource("5_main")
+sardine_base_health = 8.0
+health_growth = 2.5
+boss_health_multiplier = 22.0
+sardine_base_gold = 6.0
+boss_gold_multiplier = 15.0
+damage_growth = 1.22
+upgrade_cost_growth = 1.25
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1712677874]
+environment = SubResource("Env_1")
+
+[node name="Sun" type="DirectionalLight3D" parent="." unique_id=1632566911]
+transform = Transform3D(0.819152, -0.469846, 0.32899, 0, 0.573576, 0.819152, -0.573576, -0.67101, 0.469846, 0, 6, 0)
+light_energy = 0.85
+shadow_enabled = true
+
+[node name="Camera" type="Camera3D" parent="." unique_id=1292469147]
+transform = Transform3D(0.558376, -0.228975, 0.797362, 0, 0.961155, 0.27601, -0.829588, -0.154117, 0.536686, 5.2, 2.4, 4.6)
+current = true
+fov = 68.3
+
+[node name="Floor" type="StaticBody3D" parent="." unique_id=1056858023]
+
+[node name="Mesh" type="MeshInstance3D" parent="Floor" unique_id=2028567529]
+mesh = SubResource("Floor_mesh")
+
+[node name="Collision" type="CollisionShape3D" parent="Floor" unique_id=1269010213]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.1, 0)
+shape = SubResource("Floor_col")
+
+[node name="Pedestal" type="MeshInstance3D" parent="." unique_id=1251946969]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.075, 0)
+mesh = SubResource("Pedestal_mesh")
+surface_material_override/0 = SubResource("Pedestal_mat")
+
+[node name="Showcase" type="Node3D" parent="." unique_id=2091140592]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.15, 0)
+script = ExtResource("3_rotate")
+speed_degrees = 0.0
+
+[node name="Pollito" parent="." unique_id=60602243 instance=ExtResource("4_pollito")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 2.7)
+
+[node name="HUD" type="CanvasLayer" parent="." unique_id=943936575]
+
+[node name="TopBar" type="VBoxContainer" parent="HUD" unique_id=1475076555]
+anchors_preset = 10
+anchor_right = 1.0
+offset_left = 16.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = 200.0
+grow_horizontal = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="GoldLabel" type="Label" parent="HUD/TopBar" unique_id=1219676820]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 0.85, 0.2, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.7)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 34
+text = "Oro: 0"
+
+[node name="EnergyLabel" type="Label" parent="HUD/TopBar" unique_id=1840352917]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.55, 0.85, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.7)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 24
+text = "Energía 5/5"
+
+[node name="StageLabel" type="Label" parent="HUD/TopBar" unique_id=882304172]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.7)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 26
+text = "Fase 1  -  Sardina 1/10"
+horizontal_alignment = 1
+
+[node name="HealthBar" type="ProgressBar" parent="HUD/TopBar" unique_id=1374186778]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+mouse_filter = 2
+theme_override_styles/background = SubResource("HealthBar_bg")
+theme_override_styles/fill = SubResource("HealthBar_fill")
+max_value = 10.0
+value = 10.0
+show_percentage = false
+
+[node name="HealthLabel" type="Label" parent="HUD/TopBar/HealthBar" unique_id=440185099]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
+theme_override_constants/outline_size = 6
+theme_override_font_sizes/font_size = 22
+text = "10 / 10"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="TimerLabel" type="Label" parent="HUD/TopBar" unique_id=231089835]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.7)
+theme_override_constants/outline_size = 8
+theme_override_font_sizes/font_size = 30
+text = "Tiempo: 30.0 s"
+horizontal_alignment = 1
+
+[node name="UpgradeBar" type="HBoxContainer" parent="HUD" unique_id=1572686938]
+unique_name_in_owner = true
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -146.0
+offset_right = -16.0
+offset_bottom = -16.0
+grow_horizontal = 2
+grow_vertical = 0
+theme_override_constants/separation = 12
+
+[node name="UpgradeButton" type="Button" parent="HUD/UpgradeBar" unique_id=1220679961]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 24
+text = "Gallinero  nv 0"
+
+[node name="RingButton" type="Button" parent="HUD/UpgradeBar" unique_id=160544854]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_override_font_sizes/font_size = 24
+text = "Ring  nv 0"
+
+[node name="MinigameButton" type="Button" parent="HUD" unique_id=736281945]
+unique_name_in_owner = true
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -296.0
+offset_top = -250.0
+offset_right = -16.0
+offset_bottom = -162.0
+grow_horizontal = 0
+grow_vertical = 0
+focus_mode = 0
+theme_override_font_sizes/font_size = 24
+text = "Combo de swipes"
+
+[node name="PrestigeButton" type="Button" parent="HUD" unique_id=1938475016]
+unique_name_in_owner = true
+anchors_preset = 2
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 16.0
+offset_top = -250.0
+offset_right = 296.0
+offset_bottom = -162.0
+grow_vertical = 0
+focus_mode = 0
+theme_override_font_sizes/font_size = 24
+text = "Prestigio"

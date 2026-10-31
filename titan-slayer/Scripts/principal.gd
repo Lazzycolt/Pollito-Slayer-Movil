@@ -1,0 +1,789 @@
+extends Node3D
+## Bucle de combate: tocar la pantalla hace que el pollito golpee al enemigo de turno.
+##
+## Cada fase tiene "sardines_per_stage" peleas contra sardinas y al final un jefe.
+## En la pelea N aparecen N sardinas juntas (1, 2, 3... hasta 10) que comparten una sola
+## barra de vida: cada sardina es una parte igual de la vida total, y cuando la barra baja de
+## esa parte, una sardina sale volando. Al matar a todo el grupo se cobra el oro.
+## Al matar al jefe se pasa a la fase siguiente: la vida y el oro crecen, y los jefes rotan
+## Foca -> Manatí -> Lobo marino -> Orca -> Foca... (igual que en la planilla de balance).
+## Los valores por defecto salen de Balance_Pollito_Slayer_Movil.xlsx (hoja Parámetros);
+## se pueden cambiar desde el Inspector seleccionando el nodo Main.
+##
+## El jefe tiene "boss_time_limit" segundos: si no se lo mata a tiempo, se vuelve a la
+## primera sardina de la fase (decidido en NOTAS, 10/10).
+## Cada golpe muestra el daño flotando sobre el enemigo y hace vibrar el celular.
+## Los sonidos y la música se piden al Autoload AudioManager (Scripts/audio_manager.gd):
+## tema "battle" con las sardinas y "boss" con el jefe.
+##
+## Mejoras (botones de abajo): Gallinero = más daño por tap, Ring = más oro por enemigo.
+## Energía (Scripts/energy.gd): se gasta para jugar minijuegos y se recarga sola con el tiempo,
+## también con el juego cerrado. El botón "Combo de swipes" abre el minijuego
+## (Scripts/swipe_minigame.gd); mientras se juega, el combate queda en pausa.
+## La partida se guarda sola (SaveGame, Scripts/save_game.gd) al terminar cada grupo, al
+## comprar una mejora, al usar o ganar algo en un minijuego y al salir o minimizar la app;
+## al abrir el juego se carga.
+##
+## Prestigio (Scripts/prestige.gd y Scripts/prestige_menu.gd): el botón "Prestigio" abre un
+## menú para volver a la fase 1 a cambio de gemas (más gemas cuanto más lejos se llegó) y
+## comprar mejoras permanentes con ellas. Mientras el menú está abierto, el combate queda en pausa.
+##
+## Controles: tap / clic izquierdo en cualquier parte que no sea un botón = golpe.
+## Barra espaciadora = golpe (para probar en la PC).
+
+const SARDINE_SCENE := preload("res://Escenas/Jefes/Sardina.tscn")
+## Orden de los jefes; después de la orca vuelve a empezar.
+const BOSS_SCENES := [
+	preload("res://Escenas/Jefes/Foca.tscn"),
+	preload("res://Escenas/Jefes/Manati.tscn"),
+	preload("res://Escenas/Jefes/Lobo.tscn"),
+	preload("res://Escenas/Jefes/Orca.tscn"),
+]
+## Nombres que se muestran en pantalla (mismo orden que BOSS_SCENES).
+const BOSS_NAMES := ["Foca", "Manatí", "Lobo marino", "Orca"]
+const SWIPE_MINIGAME_SCENE := preload("res://Escenas/Minigames/SwipeMinigame.tscn")
+
+@export_group("Enemigos")
+## Vida de una sardina en la fase 1.
+@export var sardine_base_health := 10.0
+## Multiplicador de vida por fase (1,55 = +55 % por fase).
+@export var health_growth := 1.55
+## Vida del jefe = vida de UNA sardina de esa fase × este número.
+## Ojo: la pelea 10 tiene 10 sardinas (10 × la vida), así que con 8 el jefe es más fácil.
+@export var boss_health_multiplier := 8.0
+## Peleas contra sardinas antes del jefe.
+@export var sardines_per_stage := 10
+## Segundos de espera entre que el último enemigo sale volando y aparece el siguiente grupo.
+@export var respawn_delay := 0.8
+## Separación entre sardinas cuando aparecen varias juntas (metros).
+@export var sardine_spacing := 0.7
+## Velocidad con la que salen volando los enemigos al morir (metros por segundo).
+@export var launch_speed := 9.0
+
+## Segundos para matar al jefe antes de volver a la primera sardina de la fase.
+@export var boss_time_limit := 30.0
+## Debajo de estos segundos el temporizador se pone rojo.
+@export var boss_time_warning := 10.0
+
+@export_group("Cámara")
+## Zoom para cada jefe, en el mismo orden que BOSS_SCENES (Foca, Manatí, Lobo marino, Orca).
+## 1 = como está en la escena. Con 2, la cámara y el pollito quedan al doble de distancia
+## del centro de la arena (los jefes grandes entran en pantalla y el pollito no queda adentro).
+@export var boss_camera_zoom: Array[float] = [1.0, 1.1, 1.25, 2.8]
+## Segundos que tarda la cámara en alejarse o volver.
+@export var camera_zoom_time := 0.8
+
+@export_group("Oro")
+## Oro que da una sardina en la fase 1.
+@export var sardine_base_gold := 5.0
+## Multiplicador de oro por fase.
+@export var gold_growth := 1.45
+## Oro del jefe = oro de la sardina de esa fase × este número.
+@export var boss_gold_multiplier := 5.0
+
+@export_group("Mejora de daño")
+## Daño por tap con la mejora en nivel 0.
+@export var base_damage := 1.0
+## Cada nivel multiplica el daño por este número.
+@export var damage_growth := 1.12
+## Costo para pasar del nivel 0 al 1.
+@export var upgrade_base_cost := 10.0
+## Cada nivel multiplica el costo por este número.
+@export var upgrade_cost_growth := 1.15
+
+@export_group("Ring (oro)")
+## Costo para pasar el ring del nivel 0 al 1.
+@export var ring_base_cost := 15.0
+## Cada nivel multiplica el costo por este número.
+@export var ring_cost_growth := 1.18
+## Oro extra por nivel (0,1 = cada nivel suma un 10 % al oro de los enemigos).
+@export var ring_gold_bonus := 0.1
+
+@export_group("Energía")
+## Energía máxima (GDD 4.7).
+@export var max_energy := 5
+## Minutos para recargar 1 punto de energía. Para probar rápido, poné algo como 0.1 (6 s).
+@export var energy_minutes_per_point := 20.0
+
+@export_group("Minijuego de swipes")
+## Energía que cuesta jugarlo.
+@export var minigame_energy_cost := 1
+## Recompensa: oro = puntaje × oro de una sardina de la fase actual × este número.
+## Así el premio crece con el juego (en la fase 20 vale lo mismo que en la 1, en proporción).
+@export var minigame_gold_per_point := 1.0
+
+@export_group("Prestigio")
+## Fase mínima para poder hacer prestigio.
+@export var prestige_min_stage := 5
+## Gemas por cada fase a partir de la mínima (con 1: fase 5 = 1 gema, fase 10 = 6 gemas).
+@export var gems_per_stage := 1
+## Multiplicador de daño del golpe crítico (mejora "Golpe crítico").
+@export var crit_damage_multiplier := 3.0
+
+@export_group("Guardado")
+## Marcalo para empezar de cero la próxima vez que se ejecute (borra el guardado).
+## Acordate de desmarcarlo después, si no nunca se va a cargar la partida.
+@export var reset_save_on_start := false
+
+@export_group("Sensaciones")
+## Milisegundos de vibración en cada golpe (0 = sin vibración).
+@export var hit_vibration_ms := 15
+## Milisegundos de vibración al matar a un enemigo.
+@export var kill_vibration_ms := 60
+
+@onready var camera: Camera3D = $Camera
+@onready var enemy_spawn: Node3D = $Showcase
+@onready var pollito: Node3D = $Pollito
+@onready var hud: CanvasLayer = $HUD
+@onready var gold_label: Label = %GoldLabel
+@onready var stage_label: Label = %StageLabel
+@onready var health_bar: ProgressBar = %HealthBar
+@onready var health_label: Label = %HealthLabel
+@onready var upgrade_bar: Control = %UpgradeBar
+@onready var upgrade_button: Button = %UpgradeButton
+@onready var ring_button: Button = %RingButton
+@onready var timer_label: Label = %TimerLabel
+@onready var energy_label: Label = %EnergyLabel
+@onready var minigame_button: Button = %MinigameButton
+@onready var prestige_button: Button = %PrestigeButton
+
+## Fase actual (empieza en 1).
+var stage := 1
+## Pelea dentro de la fase: de 1 a sardines_per_stage son sardinas; la siguiente es el jefe.
+var fight := 1
+var gold := 0.0
+## Nivel del gallinero (mejora de daño por tap).
+var damage_level := 0
+## Nivel del ring (mejora de oro).
+var ring_level := 0
+## Energía para los minijuegos (se crea en _ready con los valores del Inspector).
+var energy: Energy
+## Minijuego abierto en este momento (null si no se está jugando ninguno).
+var minigame: SwipeMinigame = null
+## Gemas y mejoras de prestigio (se crea en _ready con los valores del Inspector).
+var prestige: Prestige
+## Menú de prestigio abierto en este momento (null si está cerrado).
+var prestige_menu: PrestigeMenu = null
+
+## Enemigos de turno que siguen vivos (vacío mientras aparece el grupo siguiente).
+var enemies: Array[Node3D] = []
+## Cuántos enemigos tenía el grupo al aparecer (1 en la pelea del jefe).
+var wave_size := 1
+## Vida del grupo entero (todas las sardinas juntas, o el jefe).
+var enemy_health := 0.0
+var enemy_max_health := 1.0
+## Zoom actual de la cámara (1 = posición original de la escena).
+var current_zoom := 1.0
+var _camera_base_position := Vector3.ZERO
+var _pollito_base_position := Vector3.ZERO
+var _zoom_tween: Tween
+## Segundos que le quedan al jugador para matar al jefe (solo cuenta en la pelea del jefe).
+var boss_time_left := 0.0
+## Último segundo del temporizador que hizo "tic" (para sonar una sola vez por segundo).
+var _last_tick_second := -1
+
+
+func _ready() -> void:
+	upgrade_button.pressed.connect(_on_upgrade_pressed)
+	ring_button.pressed.connect(_on_ring_pressed)
+	minigame_button.pressed.connect(_on_minigame_pressed)
+	prestige_button.pressed.connect(_on_prestige_button_pressed)
+	energy = Energy.new(max_energy, energy_minutes_per_point * 60.0)
+	prestige = Prestige.new(prestige_min_stage, gems_per_stage)
+	if reset_save_on_start:
+		SaveGame.delete()
+	_load_game()
+	_camera_base_position = camera.position
+	_pollito_base_position = pollito.position
+	_spawn_wave()
+	_update_hud()
+
+
+## Godot avisa con notificaciones cuando la app se cierra o pasa a segundo plano.
+## En el celular casi nunca se "cierra" el juego: se minimiza y el sistema lo mata después,
+## por eso se guarda también al pausar.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
+		_save_game()
+
+
+func _process(delta: float) -> void:
+	# La energía se recarga sola: se revisa todos los frames (es una cuenta muy barata)
+	# y se actualiza el texto con la cuenta regresiva hasta el próximo punto.
+	energy.update()
+	_update_energy_ui()
+
+	# Con el minijuego o el menú de prestigio abiertos el combate está en pausa
+	# (el tiempo del jefe no corre).
+	if is_combat_paused():
+		return
+	if not is_boss_fight() or enemies.is_empty():
+		return
+	boss_time_left = maxf(boss_time_left - delta, 0.0)
+	_update_timer_label()
+	# Cuando el temporizador se pone rojo, suena un tic por segundo para meter presión.
+	var second := ceili(boss_time_left)
+	if boss_time_left <= boss_time_warning and second > 0 and second != _last_tick_second:
+		_last_tick_second = second
+		AudioManager.play_sfx("tick", 0.0)
+	if boss_time_left <= 0.0:
+		_on_boss_timeout()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	# En el celular, Godot convierte cada toque también en un clic de mouse "emulado"
+	# (y viceversa si se activa la opción contraria). Esos eventos copiados tienen
+	# device = DEVICE_ID_EMULATION: se ignoran para no pegar dos veces por tap.
+	if event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
+	# Durante el minijuego los toques son swipes (los maneja SwipeMinigame) y con el menú
+	# de prestigio abierto los toques son para sus botones.
+	if is_combat_paused():
+		return
+	var is_tap := false
+	if event is InputEventScreenTouch and event.pressed:
+		is_tap = not _is_over_ui(event.position)
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		is_tap = not _is_over_ui(event.position)
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
+		is_tap = true
+	if is_tap:
+		get_viewport().set_input_as_handled()
+		_attack()
+
+
+# ---------------------------------------------------------------- combate
+
+func _attack() -> void:
+	pollito.punch()
+	if enemies.is_empty():
+		return  # el golpe se ve igual, pero no hay a quién pegarle
+	var damage := get_damage()
+	# Golpe crítico (mejora de prestigio): a veces el golpe pega varias veces más fuerte.
+	var is_crit := randf() < prestige.get_crit_chance()
+	if is_crit:
+		damage *= crit_damage_multiplier
+	enemy_health = maxf(enemy_health - damage, 0.0)
+	var target: Node3D = enemies.back()  # siempre se le pega a la que va a salir volando
+	target.hit()
+	AudioManager.play_sfx("hit")
+	_show_damage_number(damage, target, is_crit)
+	_vibrate(hit_vibration_ms)
+
+	# Cada sardina vale una parte igual de la vida del grupo: mientras la vida que queda
+	# alcance para menos sardinas de las que hay, sale volando una.
+	var share := enemy_max_health / wave_size
+	while not enemies.is_empty() and enemy_health <= share * (enemies.size() - 1) + 0.0001:
+		_launch_enemy(enemies.pop_back())
+	if enemies.is_empty():
+		_finish_wave()
+	_update_hud()
+
+
+## Manda a volar a un enemigo lejos del pollito y lo borra cuando termina el vuelo.
+func _launch_enemy(dead_enemy: Node3D) -> void:
+	var away := dead_enemy.global_position - pollito.global_position
+	away.y = 0.0
+	away = away.normalized()
+	var side := away.cross(Vector3.UP) * randf_range(-0.6, 0.6)
+	dead_enemy.died.connect(dead_enemy.queue_free)
+	# Con la cámara alejada, el vuelo tiene que ser más largo para salir de pantalla.
+	dead_enemy.launch(away + side + Vector3.UP * 0.9, launch_speed * current_zoom)
+	AudioManager.play_sfx("launch")
+	_vibrate(kill_vibration_ms)
+
+
+## Se terminó el grupo: se cobra el oro y, después de una pausa, aparece el siguiente.
+func _finish_wave() -> void:
+	var reward := get_enemy_gold() * wave_size
+	gold += reward
+	AudioManager.play_sfx("gold", 0.0)
+	_show_popup("+%s oro" % format_number(reward), Color(1.0, 0.85, 0.2), _screen_center())
+	_update_hud()
+
+	await get_tree().create_timer(respawn_delay).timeout
+	_advance_fight()
+	_spawn_wave()
+	_update_hud()
+
+
+## Se acabó el tiempo del jefe: se va de la arena y se vuelve a la primera sardina de la fase.
+func _on_boss_timeout() -> void:
+	var boss: Node3D = enemies.pop_back()
+	_show_popup("¡Se acabó el tiempo!", Color(1.0, 0.35, 0.3), _screen_center())
+	AudioManager.play_sfx("timeout", 0.0)
+	_vibrate(kill_vibration_ms)
+	var tween := boss.create_tween()
+	tween.tween_property(boss, "scale", boss.scale * 0.01, 0.35) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tween.tween_callback(boss.queue_free)
+	_update_hud()
+
+	await get_tree().create_timer(0.6).timeout
+	fight = 1
+	_spawn_wave()
+	_update_hud()
+
+
+## Pasa a la pelea siguiente; después del jefe empieza una fase nueva.
+func _advance_fight() -> void:
+	fight += 1
+	if fight > sardines_per_stage + 1:
+		fight = 1
+		stage += 1
+
+
+## Hace aparecer el grupo de la pelea actual: N sardinas en la pelea N, o el jefe.
+func _spawn_wave() -> void:
+	var scene: PackedScene = BOSS_SCENES[_boss_index()] if is_boss_fight() else SARDINE_SCENE
+	wave_size = 1 if is_boss_fight() else fight
+	enemies.clear()
+	_set_zoom(_get_fight_zoom())
+	for i in wave_size:
+		var new_enemy: Node3D = scene.instantiate()
+		enemy_spawn.add_child(new_enemy)
+		new_enemy.position = _wave_position(i)
+		_face_pollito(new_enemy)
+		new_enemy.appear()
+		enemies.append(new_enemy)
+	enemy_max_health = get_enemy_max_health() * wave_size
+	enemy_health = enemy_max_health
+	boss_time_left = get_boss_time_limit()
+	_save_game()  # se guarda al empezar cada pelea (la vida a medias no se guarda)
+	_last_tick_second = -1
+
+	# Sonido de entrada y tema musical según quién aparece.
+	if is_boss_fight():
+		AudioManager.play_sfx("boss_appear", 0.0)
+	else:
+		AudioManager.play_sfx("appear")
+	_play_fight_music()
+
+
+## Tema musical de la pelea actual: "boss" con el jefe y "battle" con las sardinas.
+func _play_fight_music() -> void:
+	AudioManager.play_music("boss" if is_boss_fight() else "battle")
+
+
+## Zoom de cámara de la pelea actual (1 con las sardinas, el de la lista con cada jefe).
+func _get_fight_zoom() -> float:
+	if is_boss_fight() and _boss_index() < boss_camera_zoom.size():
+		return boss_camera_zoom[_boss_index()]
+	return 1.0
+
+
+## Aleja (o acerca) la cámara y el pollito respecto del centro de la arena, donde está el
+## enemigo. Se escala la posición original: la cámara mira para el mismo lado y el encuadre
+## es el mismo, solo que más lejos.
+func _set_zoom(zoom: float) -> void:
+	if is_equal_approx(zoom, current_zoom):
+		return
+	current_zoom = zoom
+	if _zoom_tween:
+		_zoom_tween.kill()
+	_zoom_tween = create_tween().set_parallel() \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_zoom_tween.tween_property(camera, "position", _camera_base_position * zoom, camera_zoom_time)
+	_zoom_tween.tween_property(pollito, "position", _pollito_base_position * zoom, camera_zoom_time)
+
+
+## Gira al enemigo (solo sobre el eje vertical) para que mire al pollito.
+## Todos los modelos miran hacia +Z local; por eso se usa look_at con use_model_front = true.
+## (El modelo de la sardina mira hacia -X, así que en Sardina.tscn el nodo Model está girado 90°.)
+func _face_pollito(target: Node3D) -> void:
+	var look_point := pollito.global_position
+	look_point.y = target.global_position.y  # sin inclinarse hacia arriba o abajo
+	if target.global_position.distance_to(look_point) > 0.01:
+		target.look_at(look_point, Vector3.UP, true)
+
+
+## Posición de la sardina número i dentro del grupo, en espiral (como las semillas de un
+## girasol): la primera en el centro y las demás alrededor, sin pisarse.
+func _wave_position(i: int) -> Vector3:
+	const GOLDEN_ANGLE := 2.39996
+	var radius := sardine_spacing * sqrt(float(i))
+	return Vector3(cos(i * GOLDEN_ANGLE), 0.0, sin(i * GOLDEN_ANGLE)) * radius
+
+
+## Segundos para matar al jefe (el del Inspector más la mejora "Reloj de arena").
+func get_boss_time_limit() -> float:
+	return boss_time_limit + prestige.get_extra_boss_time()
+
+
+func is_boss_fight() -> bool:
+	return fight > sardines_per_stage
+
+
+func _boss_index() -> int:
+	return (stage - 1) % BOSS_SCENES.size()
+
+
+# ---------------------------------------------------------------- fórmulas (como en la planilla)
+
+## Vida de una sardina de la fase actual (o la del jefe, si es la pelea del jefe).
+func get_enemy_max_health() -> float:
+	var health := sardine_base_health * pow(health_growth, stage - 1)
+	return health * boss_health_multiplier if is_boss_fight() else health
+
+
+## Oro de una sardina de la fase actual (o el del jefe).
+func get_enemy_gold() -> float:
+	var reward := sardine_base_gold * pow(gold_growth, stage - 1)
+	if is_boss_fight():
+		reward *= boss_gold_multiplier
+	return roundf(reward * get_gold_multiplier())
+
+
+## Oro de UNA sardina de la fase actual (con el bonus del ring), aunque se esté peleando
+## con el jefe. Se usa como unidad para la recompensa de los minijuegos.
+func get_sardine_gold() -> float:
+	return roundf(sardine_base_gold * pow(gold_growth, stage - 1) * get_gold_multiplier())
+
+
+## Multiplicador total del oro: el del ring por el de la mejora "Pico de oro" del prestigio.
+func get_gold_multiplier() -> float:
+	return get_ring_multiplier() * prestige.get_gold_multiplier()
+
+
+## Multiplicador de oro del ring (nivel 0 = ×1, nivel 3 con 10 % = ×1,3).
+func get_ring_multiplier(level: int = -1) -> float:
+	if level < 0:
+		level = ring_level
+	return 1.0 + ring_gold_bonus * level
+
+
+func get_ring_cost() -> float:
+	return roundf(ring_base_cost * pow(ring_cost_growth, ring_level))
+
+
+## Daño por tap en un nivel de mejora (sin argumento = el nivel actual).
+## Incluye la mejora "Puños de T-rex" del prestigio (no incluye el golpe crítico).
+func get_damage(level: int = -1) -> float:
+	if level < 0:
+		level = damage_level
+	return base_damage * pow(damage_growth, level) * prestige.get_damage_multiplier()
+
+
+func get_upgrade_cost() -> float:
+	return roundf(upgrade_base_cost * pow(upgrade_cost_growth, damage_level))
+
+
+# ---------------------------------------------------------------- mejora
+
+func _on_upgrade_pressed() -> void:
+	var cost := get_upgrade_cost()
+	if gold < cost:
+		return
+	gold -= cost
+	damage_level += 1
+	AudioManager.play_sfx("upgrade", 0.0)
+	_save_game()
+	_update_hud()
+
+
+func _on_ring_pressed() -> void:
+	var cost := get_ring_cost()
+	if gold < cost:
+		return
+	gold -= cost
+	ring_level += 1
+	AudioManager.play_sfx("upgrade", 0.0)
+	_save_game()
+	_update_hud()
+
+
+# ---------------------------------------------------------------- minijuego
+
+func is_minigame_active() -> bool:
+	return minigame != null
+
+
+## Se puede abrir el minijuego si alcanza la energía y hay una pelea en curso (no en la
+## pausa entre un grupo y el siguiente, para que no aparezcan enemigos a mitad del minijuego).
+func can_start_minigame() -> bool:
+	return not is_minigame_active() and not enemies.is_empty() \
+		and energy.current >= minigame_energy_cost
+
+
+func _on_minigame_pressed() -> void:
+	if not can_start_minigame() or not energy.spend(minigame_energy_cost):
+		return
+	_save_game()  # la energía gastada queda guardada aunque se cierre la app en el minijuego
+
+	# El combate queda en pausa: se esconden los enemigos y el HUD, y la cámara vuelve
+	# al zoom normal (con la orca está muy lejos y la bolsa se vería chiquita).
+	hud.visible = false
+	enemy_spawn.visible = false
+	_set_zoom(1.0)
+	AudioManager.play_sfx("appear")
+	AudioManager.play_music("battle")
+
+	minigame = SWIPE_MINIGAME_SCENE.instantiate()
+	add_child(minigame)
+	minigame.ended.connect(_on_minigame_ended)
+	minigame.closed.connect(_on_minigame_closed)
+	minigame.start(pollito, self, enemy_spawn.global_position)
+
+
+## Se acabó el tiempo del minijuego: se cobra la recompensa enseguida (antes de tocar
+## "Volver"), así no se pierde si el jugador cierra la app en la pantalla de resultados.
+func _on_minigame_ended(score: int) -> void:
+	var reward := roundf(score * get_sardine_gold() * minigame_gold_per_point)
+	gold += reward
+	if reward > 0.0:
+		AudioManager.play_sfx("gold", 0.0)
+	_save_game()
+	minigame.show_results("+%s oro" % format_number(reward))
+
+
+## El jugador tocó "Volver": se cierra el minijuego y sigue el combate donde estaba.
+func _on_minigame_closed() -> void:
+	minigame.queue_free()
+	minigame = null
+	hud.visible = true
+	enemy_spawn.visible = true
+	_set_zoom(_get_fight_zoom())
+	_play_fight_music()
+	_update_hud()
+
+
+# ---------------------------------------------------------------- prestigio
+
+func is_prestige_menu_open() -> bool:
+	return prestige_menu != null
+
+
+## True si el combate está en pausa (minijuego o menú de prestigio abiertos).
+func is_combat_paused() -> bool:
+	return is_minigame_active() or is_prestige_menu_open()
+
+
+## Se puede hacer prestigio si se llegó a la fase mínima y hay una pelea en curso (no en la
+## pausa entre grupos ni mientras el jefe se va por tiempo: ahí hay un "await" pendiente
+## que haría aparecer otro grupo encima del nuevo).
+func can_prestige() -> bool:
+	return prestige.can_prestige(stage) and not enemies.is_empty()
+
+
+func _on_prestige_button_pressed() -> void:
+	if is_combat_paused():
+		return
+	prestige_menu = PrestigeMenu.new()
+	add_child(prestige_menu)
+	prestige_menu.upgrade_requested.connect(_on_prestige_upgrade_requested)
+	prestige_menu.prestige_requested.connect(_on_prestige_requested)
+	prestige_menu.closed.connect(_on_prestige_menu_closed)
+	_refresh_prestige_menu()
+	AudioManager.play_sfx("appear")
+
+
+func _refresh_prestige_menu() -> void:
+	if is_prestige_menu_open():
+		prestige_menu.refresh(prestige, prestige.get_gems_for_stage(stage), can_prestige())
+
+
+func _on_prestige_upgrade_requested(id: String) -> void:
+	if not prestige.buy(id):
+		return
+	if id == "energy":
+		energy.set_max_energy(max_energy + prestige.get_extra_energy())
+	AudioManager.play_sfx("upgrade", 0.0)
+	_save_game()
+	_refresh_prestige_menu()
+	_update_hud()
+
+
+## Vuelve a la fase 1: se cobran las gemas y se pierden el oro, la fase y los edificios.
+## Se mantienen las gemas, las mejoras de prestigio y la energía.
+func _on_prestige_requested() -> void:
+	if not can_prestige():
+		return
+	var reward := prestige.do_prestige(stage)
+	stage = 1
+	fight = 1
+	gold = 0.0
+	damage_level = 0
+	ring_level = 0
+	# Los enemigos que quedaban se van achicándose (como cuando se acaba el tiempo del jefe).
+	for old_enemy in enemies:
+		var tween := old_enemy.create_tween()
+		tween.tween_property(old_enemy, "scale", old_enemy.scale * 0.01, 0.3)
+		tween.tween_callback(old_enemy.queue_free)
+	enemies.clear()
+	_spawn_wave()  # también guarda la partida
+
+	_on_prestige_menu_closed()
+	AudioManager.play_sfx("upgrade", 0.0)
+	_vibrate(kill_vibration_ms)
+	_show_popup("¡Prestigio! +%d gema%s" % [reward, "" if reward == 1 else "s"],
+		Color(0.75, 0.55, 1.0), _screen_center(), 44, 1.6)
+
+
+func _on_prestige_menu_closed() -> void:
+	if not is_prestige_menu_open():
+		return
+	prestige_menu.queue_free()
+	prestige_menu = null
+	_update_hud()
+
+
+# ---------------------------------------------------------------- guardado
+
+func _save_game() -> void:
+	var data := {
+		"stage": stage,
+		"fight": fight,
+		"gold": gold,
+		"damage_level": damage_level,
+		"ring_level": ring_level,
+	}
+	data.merge(energy.to_dict())  # "energy" y "energy_charge_start"
+	data.merge(prestige.to_dict())  # "gems", "prestige_levels" y "prestige_count"
+	SaveGame.save(data)
+
+
+## Carga la partida guardada. Lo que falte en el archivo queda con el valor de partida nueva.
+## (JSON guarda todos los números como decimales: por eso los int() al leer.)
+func _load_game() -> void:
+	var data := SaveGame.load_data()
+	if data.is_empty():
+		return
+	stage = maxi(int(data.get("stage", 1)), 1)
+	fight = clampi(int(data.get("fight", 1)), 1, sardines_per_stage + 1)
+	gold = maxf(float(data.get("gold", 0.0)), 0.0)
+	damage_level = maxi(int(data.get("damage_level", 0)), 0)
+	ring_level = maxi(int(data.get("ring_level", 0)), 0)
+	prestige.load_dict(data)
+	# El máximo de energía va antes de cargarla: si no, se recortaría a 5.
+	energy.set_max_energy(max_energy + prestige.get_extra_energy())
+	energy.load_dict(data)  # también suma lo que se recargó con el juego cerrado
+
+
+# ---------------------------------------------------------------- interfaz
+
+func _update_hud() -> void:
+	gold_label.text = "Oro: %s" % format_number(gold)
+
+	if is_boss_fight():
+		stage_label.text = "Fase %d  -  JEFE: %s" % [stage, BOSS_NAMES[_boss_index()]]
+	else:
+		stage_label.text = "Fase %d  -  Sardinas x%d  (%d/%d)" % [stage, wave_size, fight, sardines_per_stage]
+
+	health_bar.max_value = enemy_max_health
+	health_bar.value = enemy_health
+	health_label.text = "%s / %s" % [format_number(ceilf(enemy_health)), format_number(enemy_max_health)]
+
+	var cost := get_upgrade_cost()
+	upgrade_button.text = "Gallinero  nv %d\nDaño %s > %s\n%s oro" % [
+		damage_level, format_number(get_damage()),
+		format_number(get_damage(damage_level + 1)), format_number(cost)]
+	upgrade_button.disabled = gold < cost
+
+	var ring_cost := get_ring_cost()
+	ring_button.text = "Ring  nv %d\nOro +%d%% > +%d%%\n%s oro" % [
+		ring_level, roundi((get_ring_multiplier() - 1.0) * 100.0),
+		roundi((get_ring_multiplier(ring_level + 1) - 1.0) * 100.0), format_number(ring_cost)]
+	ring_button.disabled = gold < ring_cost
+
+	# Botón de prestigio: gemas que se tienen y, si ya se puede, cuántas se ganarían.
+	var gems_on_prestige := prestige.get_gems_for_stage(stage)
+	prestige_button.text = "Prestigio\nGemas %d" % prestige.gems
+	if gems_on_prestige > 0:
+		prestige_button.text += "  (+%d)" % gems_on_prestige
+	_update_timer_label()
+	_update_energy_ui()
+
+
+## Texto de la energía (con la cuenta regresiva hasta el próximo punto) y estado del botón
+## del minijuego. Se llama todos los frames desde _process.
+func _update_energy_ui() -> void:
+	var text := "Energía %d/%d" % [energy.current, energy.max_energy]
+	if energy.is_full():
+		text += "  (llena)"
+	else:
+		var seconds := ceili(energy.seconds_to_next())
+		text += "  -  +1 en %d:%02d" % [floori(seconds / 60.0), seconds % 60]
+	energy_label.text = text
+	minigame_button.text = "Combo de swipes\n%d de energía" % minigame_energy_cost
+	minigame_button.disabled = not can_start_minigame()
+
+
+## El temporizador solo se ve en la pelea del jefe; se pone rojo cuando queda poco.
+func _update_timer_label() -> void:
+	timer_label.visible = is_boss_fight()
+	timer_label.text = "Tiempo: %.1f s" % boss_time_left
+	var color := Color(1.0, 0.35, 0.3) if boss_time_left <= boss_time_warning else Color(1, 1, 1)
+	timer_label.add_theme_color_override("font_color", color)
+
+
+## True si la posición de pantalla cae sobre un botón (para no golpear al tocarlo).
+func _is_over_ui(screen_position: Vector2) -> bool:
+	return upgrade_bar.get_global_rect().has_point(screen_position) \
+		or minigame_button.get_global_rect().has_point(screen_position) \
+		or prestige_button.get_global_rect().has_point(screen_position)
+
+
+## Número de daño que sale de arriba del enemigo, con un poco de desvío al azar
+## para que no se apilen todos en el mismo lugar cuando se toca rápido.
+## Los golpes críticos salen más grandes, amarillos y con "!".
+func _show_damage_number(damage: float, target: Node3D, is_crit: bool = false) -> void:
+	var above_enemy := target.global_position + Vector3.UP * 1.2 * current_zoom
+	if camera.is_position_behind(above_enemy):
+		return
+	var screen_position := camera.unproject_position(above_enemy)
+	screen_position += Vector2(randf_range(-60.0, 60.0), randf_range(-20.0, 20.0))
+	if is_crit:
+		_show_popup("%s!" % format_number(damage), Color(1.0, 0.85, 0.2), screen_position, 46, 0.8)
+	else:
+		_show_popup(format_number(damage), Color(1, 1, 1), screen_position, 32, 0.6)
+
+
+## Vibración corta (solo hace algo en el celular; en la PC se ignora).
+func _vibrate(milliseconds: int) -> void:
+	if milliseconds > 0:
+		Input.vibrate_handheld(milliseconds)
+
+
+func _screen_center() -> Vector2:
+	var screen := get_viewport().get_visible_rect().size
+	return Vector2(screen.x * 0.5, screen.y * 0.4)
+
+
+## Texto flotante que sube y se desvanece (por ejemplo "+5 oro" o el daño de un golpe).
+## "center" es el punto de pantalla donde aparece el centro del texto.
+func _show_popup(text: String, color: Color, center: Vector2, font_size: int = 40,
+		duration: float = 0.9) -> void:
+	var label := Label.new()
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	label.add_theme_constant_override("outline_size", 8)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(label)
+
+	label.size = Vector2(400, font_size * 1.5)
+	label.position = center - label.size * 0.5
+
+	var tween := label.create_tween().set_parallel()
+	tween.tween_property(label, "position:y", label.position.y - 120, duration) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(label, "modulate:a", 0.0, duration * 0.6).set_delay(duration * 0.4)
+	tween.chain().tween_callback(label.queue_free)
+
+
+## Abrevia números grandes: 950 -> "950", 1500 -> "1.5K", 2300000 -> "2.3M".
+## Debajo de 10 muestra un decimal (el daño empieza en 1 y sube de a 12 %).
+static func format_number(value: float) -> String:
+	if value < 10.0:
+		var text := "%.1f" % value
+		return text.trim_suffix(".0")
+	if value < 1000.0:
+		return str(int(value))
+	var suffixes := ["K", "M", "B", "T"]
+	var index := -1
+	while value >= 1000.0 and index < suffixes.size() - 1:
+		value /= 1000.0
+		index += 1
+	return "%.1f%s" % [value, suffixes[index]]
