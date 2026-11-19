@@ -537,6 +537,7 @@ func _build_edges() -> void:
 		_edges.append(edge)
 
 
+## Cartel del final: panel arena, títulos y botón del Theme (igual que los otros menús).
 func _build_results_panel() -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -546,23 +547,17 @@ func _build_results_panel() -> void:
 	_results_panel = center
 
 	var panel := PanelContainer.new()
-	var style := _make_box(Color(0.08, 0.06, 0.12, 0.92))
-	style.set_content_margin_all(36)
-	panel.add_theme_stylebox_override("panel", style)
+	panel.theme_type_variation = &"MenuPanel"
 	center.add_child(panel)
 
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 18)
 	panel.add_child(box)
 
-	var title := _make_label("¡Fin del entrenamiento!", 40, Color(1, 1, 1))
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	box.add_child(title)
-	_results_score_label = _make_label("", 32, Color(1, 1, 1))
-	_results_score_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(_make_panel_label("¡Fin del entrenamiento!", 44, &"TitleLabel"))
+	_results_score_label = _make_panel_label("", 32, &"DarkLabel")
 	box.add_child(_results_score_label)
-	_results_reward_label = _make_label("", 40, CURRENT_COLOR)
-	_results_reward_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_results_reward_label = _make_panel_label("", 44, &"TitleLabel")
 	box.add_child(_results_reward_label)
 
 	var back_button := Button.new()
@@ -571,13 +566,8 @@ func _build_results_panel() -> void:
 	back_button.focus_mode = Control.FOCUS_NONE
 	back_button.custom_minimum_size = Vector2(300, 90)
 	back_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	back_button.theme_type_variation = &"BuyButton"
 	back_button.add_theme_font_size_override("font_size", 32)
-	# Amarillo para que se note que es un botón (el gris por defecto se pierde en el panel).
-	back_button.add_theme_stylebox_override("normal", _make_box(CURRENT_COLOR))
-	back_button.add_theme_stylebox_override("hover", _make_box(CURRENT_COLOR.lightened(0.2)))
-	back_button.add_theme_stylebox_override("pressed", _make_box(CURRENT_COLOR.darkened(0.2)))
-	for color_name in ["font_color", "font_hover_color", "font_pressed_color"]:
-		back_button.add_theme_color_override(color_name, Color(0.1, 0.08, 0.05))
 	back_button.pressed.connect(func() -> void: closed.emit())
 	box.add_child(back_button)
 
@@ -662,14 +652,27 @@ func _show_popup(text: String, color: Color, center: Vector2, font_size: int = 3
 	tween.chain().tween_callback(label.queue_free)
 
 
+## Texto sobre el combate: fuente del logo con borde oscuro (OutlinedLabel del Theme, como
+## en el HUD). Es blanco salvo que se pida otro color.
 func _make_label(text: String, font_size: int, color: Color) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.theme_type_variation = &"OutlinedLabel"
 	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	label.add_theme_constant_override("outline_size", 8)
+	if color != Color(1, 1, 1):
+		label.add_theme_color_override("font_color", color)
+	return label
+
+
+## Texto centrado del cartel del final; el color y la fuente salen de la variación del Theme.
+func _make_panel_label(text: String, font_size: int, variation: StringName) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.theme_type_variation = variation
+	label.add_theme_font_size_override("font_size", font_size)
 	return label
 
 

@@ -21,12 +21,10 @@ extends Control
 const LOGO_TEXTURE := preload("res://Assets/UI/title_logo.png")
 const BACKGROUND_TEXTURE := preload("res://Assets/UI/menu_background.png")
 
-## Colores sacados del logo (naranja y marrón oscuro del borde).
-const PLAY_COLOR := Color(1.0, 0.6, 0.12)
-const OPTIONS_COLOR := Color(1.0, 0.8, 0.4)
-const QUIT_COLOR := Color(0.32, 0.2, 0.12)
-const TEXT_DARK := Color(0.18, 0.1, 0.04)
-const TEXT_LIGHT := Color(1.0, 0.92, 0.8)
+## Los botones y textos salen del Theme del proyecto (Assets/UI/game_theme.tres), igual que
+## en el HUD: naranja la acción principal, blanco la secundaria y oscuro la de salir.
+## Acá solo queda el color del cartel de carga (el naranja del logo).
+const LOADING_COLOR := Color("f28c1e")
 ## Punto del fondo (de 0 a 1, de izquierda a derecha) que queda en el centro de la
 ## pantalla. fondo.png es horizontal y el celular está en vertical, así que solo entra
 ## una franja: 0,64 centra al pollito y sus guantes.
@@ -183,19 +181,19 @@ func _build_ui() -> void:
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	column.add_child(spacer)
 
-	var play_button := _make_button("Iniciar juego", PLAY_COLOR, TEXT_DARK, 44)
+	var play_button := _make_button("Iniciar juego", &"BuyButton", 44)
 	play_button.name = "PlayButton"
 	play_button.custom_minimum_size = Vector2(0, 120)
 	play_button.pressed.connect(_on_play_pressed)
 	column.add_child(play_button)
 
-	var options_button := _make_button("Opciones", OPTIONS_COLOR, TEXT_DARK, 36)
+	var options_button := _make_button("Opciones", &"SecondaryButton", 36)
 	options_button.name = "OptionsButton"
 	options_button.custom_minimum_size = Vector2(0, 96)
 	options_button.pressed.connect(_on_options_pressed)
 	column.add_child(options_button)
 
-	var quit_button := _make_button("Salir", QUIT_COLOR, TEXT_LIGHT, 34)
+	var quit_button := _make_button("Salir", &"DarkButton", 34)
 	quit_button.name = "QuitButton"
 	quit_button.custom_minimum_size = Vector2(320, 90)
 	quit_button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
@@ -222,10 +220,12 @@ func _build_ui() -> void:
 	_loading_box.add_theme_constant_override("separation", 16)
 	add_child(_loading_box)
 
-	_loading_label = _make_loading_label("Cargando.", 52, PLAY_COLOR)
+	_loading_label = _make_loading_label("Cargando.", 56)
+	_loading_label.add_theme_color_override("font_color", LOADING_COLOR)
 	_loading_box.add_child(_loading_label)
-	_loading_box.add_child(_make_loading_label("La primera vez puede tardar unos segundos", 24,
-		Color(TEXT_LIGHT, 0.7)))
+	var loading_note := _make_loading_label("La primera vez puede tardar unos segundos", 24)
+	loading_note.modulate.a = 0.8
+	_loading_box.add_child(loading_note)
 
 
 ## Escala el fondo para que cubra todo el alto y lo corre de lado para que se vea
@@ -253,34 +253,23 @@ func _animate_logo() -> void:
 	tween.tween_property(_logo, "scale", Vector2.ONE, 1.2)
 
 
-func _make_button(text: String, color: Color, font_color: Color, font_size: int) -> Button:
+## Botón con el estilo de la variación del Theme ("variation"); el tamaño de la letra va
+## acá porque cambia de un botón a otro.
+func _make_button(text: String, variation: StringName, font_size: int) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.focus_mode = Control.FOCUS_NONE
+	button.theme_type_variation = variation
 	button.add_theme_font_size_override("font_size", font_size)
-	button.add_theme_stylebox_override("normal", _make_box(color))
-	button.add_theme_stylebox_override("hover", _make_box(color.lightened(0.15)))
-	button.add_theme_stylebox_override("pressed", _make_box(color.darkened(0.2)))
-	for color_name in ["font_color", "font_hover_color", "font_pressed_color"]:
-		button.add_theme_color_override(color_name, font_color)
 	return button
 
 
-func _make_loading_label(text: String, font_size: int, color: Color) -> Label:
+## Texto blanco con borde oscuro y la fuente del logo (se lee sobre el negro del fundido).
+func _make_loading_label(text: String, font_size: int) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.theme_type_variation = &"OutlinedLabel"
 	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", color)
 	return label
-
-
-## Caja redondeada con un borde marrón oscuro, como el contorno del logo.
-func _make_box(color: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.set_corner_radius_all(18)
-	box.set_border_width_all(5)
-	box.border_color = Color(0.2, 0.1, 0.04)
-	return box

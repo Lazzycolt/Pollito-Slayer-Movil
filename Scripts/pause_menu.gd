@@ -22,12 +22,8 @@ signal resume_requested
 ## Tocaron "Salir al menú".
 signal main_menu_requested
 
-const RESUME_COLOR := Color(1.0, 0.6, 0.12)
-const OPTIONS_COLOR := Color(1.0, 0.8, 0.4)
-const EXIT_COLOR := Color(0.32, 0.2, 0.12)
-const TEXT_DARK := Color(0.18, 0.1, 0.04)
-const TEXT_LIGHT := Color(1.0, 0.92, 0.8)
-const BORDER_COLOR := Color(0.2, 0.1, 0.04)
+## Panel, botones y textos salen del Theme del proyecto (Assets/UI/game_theme.tres), con
+## los mismos estilos que el HUD y el menú de inicio.
 ## Ancho del panel en la resolución base (720 de ancho).
 const PANEL_WIDTH := 560.0
 
@@ -77,68 +73,52 @@ func _build_ui() -> void:
 	var panel := PanelContainer.new()
 	panel.name = "Panel"
 	panel.custom_minimum_size = Vector2(PANEL_WIDTH, 0)
-	var style := _make_box(Color(0.12, 0.08, 0.05, 0.95))
-	style.set_content_margin_all(36)
-	panel.add_theme_stylebox_override("panel", style)
+	panel.theme_type_variation = &"MenuPanel"
 	center.add_child(panel)
 
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 22)
 	panel.add_child(box)
 
-	var title := Label.new()
-	title.text = "Pausa"
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	title.add_theme_font_size_override("font_size", 48)
-	title.add_theme_color_override("font_color", Color(1.0, 0.75, 0.3))
-	title.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	title.add_theme_constant_override("outline_size", 8)
-	box.add_child(title)
+	box.add_child(_make_label("Pausa", 56, &"TitleLabel"))
 
-	var resume_button := _make_button("Continuar", RESUME_COLOR, TEXT_DARK, 40, 110)
+	var resume_button := _make_button("Continuar", &"BuyButton", 40, 110)
 	resume_button.name = "ResumeButton"
 	resume_button.pressed.connect(func() -> void: resume_requested.emit())
 	box.add_child(resume_button)
 
-	var options_button := _make_button("Opciones", OPTIONS_COLOR, TEXT_DARK, 34, 92)
+	var options_button := _make_button("Opciones", &"SecondaryButton", 34, 92)
 	options_button.name = "OptionsButton"
 	options_button.pressed.connect(_on_options_pressed)
 	box.add_child(options_button)
 
-	var exit_button := _make_button("Salir al menú", EXIT_COLOR, TEXT_LIGHT, 32, 88)
+	var exit_button := _make_button("Salir al menú", &"DarkButton", 32, 88)
 	exit_button.name = "MainMenuButton"
 	exit_button.pressed.connect(func() -> void: main_menu_requested.emit())
 	box.add_child(exit_button)
 
 	# Aviso para que el jugador sepa que no pierde nada al salir.
-	var note := Label.new()
-	note.text = "La partida se guarda al salir."
-	note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	note.add_theme_font_size_override("font_size", 20)
-	note.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
-	box.add_child(note)
+	box.add_child(_make_label("La partida se guarda al salir.", 22, &"MutedLabel"))
 
 
-func _make_button(text: String, color: Color, font_color: Color, font_size: int,
+## Botón con el estilo de la variación del Theme ("variation"); el tamaño va acá.
+func _make_button(text: String, variation: StringName, font_size: int,
 		height: float) -> Button:
 	var button := Button.new()
 	button.text = text
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size = Vector2(0, height)
+	button.theme_type_variation = variation
 	button.add_theme_font_size_override("font_size", font_size)
-	button.add_theme_stylebox_override("normal", _make_box(color))
-	button.add_theme_stylebox_override("hover", _make_box(color.lightened(0.15)))
-	button.add_theme_stylebox_override("pressed", _make_box(color.darkened(0.2)))
-	for color_name in ["font_color", "font_hover_color", "font_pressed_color"]:
-		button.add_theme_color_override(color_name, font_color)
 	return button
 
 
-## Caja redondeada con borde marrón oscuro, como el contorno del logo.
-func _make_box(color: Color) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.set_corner_radius_all(18)
-	box.set_border_width_all(5)
-	box.border_color = BORDER_COLOR
-	return box
+## Texto centrado; el color y la fuente salen de la variación del Theme.
+func _make_label(text: String, font_size: int, variation: StringName) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.theme_type_variation = variation
+	label.add_theme_font_size_override("font_size", font_size)
+	return label

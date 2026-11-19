@@ -2,6 +2,7 @@
 
 [ext_resource type="FontFile" path="res://Assets/UI/Fonts/Nunito-Variable.ttf" id="1_nunito"]
 [ext_resource type="FontFile" path="res://Assets/UI/Fonts/LilitaOne-Regular.ttf" id="2_lilita"]
+[ext_resource type="Texture2D" path="res://Assets/UI/Icons/slider_grabber.svg" id="3_grabber"]
 
 [sub_resource type="FontVariation" id="Nunito_ExtraBold"]
 base_font = ExtResource("1_nunito")
@@ -214,6 +215,104 @@ corner_radius_top_right = 20
 corner_radius_bottom_right = 20
 corner_radius_bottom_left = 20
 
+[sub_resource type="StyleBoxFlat" id="MenuPanel"]
+content_margin_left = 36.0
+content_margin_top = 36.0
+content_margin_right = 36.0
+content_margin_bottom = 36.0
+bg_color = Color(0.965, 0.906, 0.784, 1)
+border_width_left = 4
+border_width_top = 4
+border_width_right = 4
+border_width_bottom = 4
+border_color = Color(0.118, 0.102, 0.09, 1)
+corner_radius_top_left = 28
+corner_radius_top_right = 28
+corner_radius_bottom_right = 28
+corner_radius_bottom_left = 28
+
+[sub_resource type="StyleBoxFlat" id="Outline"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(1, 1, 1, 0)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.118, 0.102, 0.09, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="OutlinePressed"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.118, 0.102, 0.09, 0.12)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.118, 0.102, 0.09, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="Gem"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.169, 0.702, 0.694, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.118, 0.102, 0.09, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="GemPressed"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.13, 0.58, 0.57, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.118, 0.102, 0.09, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="SliderTrack"]
+content_margin_top = 10.0
+content_margin_bottom = 10.0
+bg_color = Color(0.227, 0.2, 0.176, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
+[sub_resource type="StyleBoxFlat" id="SliderFill"]
+content_margin_top = 10.0
+content_margin_bottom = 10.0
+bg_color = Color(0.949, 0.549, 0.118, 1)
+corner_radius_top_left = 10
+corner_radius_top_right = 10
+corner_radius_bottom_right = 10
+corner_radius_bottom_left = 10
+
 [resource]
 default_font = SubResource("Nunito_ExtraBold")
 default_font_size = 26
@@ -244,14 +343,60 @@ BuyButton/styles/normal = SubResource("Orange")
 BuyButton/styles/pressed = SubResource("OrangePressed")
 CardPanel/base_type = &"PanelContainer"
 CardPanel/styles/panel = SubResource("CardPanel")
+DarkButton/base_type = &"Button"
+DarkButton/colors/font_color = Color(1, 1, 1, 1)
+DarkButton/colors/font_focus_color = Color(1, 1, 1, 1)
+DarkButton/colors/font_hover_color = Color(1, 1, 1, 1)
+DarkButton/colors/font_hover_pressed_color = Color(1, 1, 1, 1)
+DarkButton/colors/font_pressed_color = Color(1, 1, 1, 1)
+DarkButton/colors/font_disabled_color = Color(0.227, 0.2, 0.176, 1)
+DarkButton/styles/disabled = SubResource("Disabled")
+DarkButton/styles/hover = SubResource("Tab")
+DarkButton/styles/hover_pressed = SubResource("TabPressed")
+DarkButton/styles/normal = SubResource("Tab")
+DarkButton/styles/pressed = SubResource("TabPressed")
 DarkLabel/base_type = &"Label"
 DarkLabel/colors/font_color = Color(0.118, 0.102, 0.09, 1)
+GemButton/base_type = &"Button"
+GemButton/colors/font_color = Color(0.118, 0.102, 0.09, 1)
+GemButton/colors/font_focus_color = Color(0.118, 0.102, 0.09, 1)
+GemButton/colors/font_hover_color = Color(0.118, 0.102, 0.09, 1)
+GemButton/colors/font_hover_pressed_color = Color(0.118, 0.102, 0.09, 1)
+GemButton/colors/font_pressed_color = Color(0.118, 0.102, 0.09, 1)
+GemButton/colors/font_disabled_color = Color(0.227, 0.2, 0.176, 1)
+GemButton/styles/disabled = SubResource("Disabled")
+GemButton/styles/hover = SubResource("Gem")
+GemButton/styles/hover_pressed = SubResource("GemPressed")
+GemButton/styles/normal = SubResource("Gem")
+GemButton/styles/pressed = SubResource("GemPressed")
 IconButton/base_type = &"Button"
 IconButton/colors/font_color = Color(0.118, 0.102, 0.09, 1)
 IconButton/styles/hover = SubResource("White")
 IconButton/styles/hover_pressed = SubResource("WhitePressed")
 IconButton/styles/normal = SubResource("White")
 IconButton/styles/pressed = SubResource("WhitePressed")
+MenuPanel/base_type = &"PanelContainer"
+MenuPanel/styles/panel = SubResource("MenuPanel")
+MenuSlider/base_type = &"HSlider"
+MenuSlider/icons/grabber = ExtResource("3_grabber")
+MenuSlider/icons/grabber_highlight = ExtResource("3_grabber")
+MenuSlider/styles/grabber_area = SubResource("SliderFill")
+MenuSlider/styles/grabber_area_highlight = SubResource("SliderFill")
+MenuSlider/styles/slider = SubResource("SliderTrack")
+MutedLabel/base_type = &"Label"
+MutedLabel/colors/font_color = Color(0.42, 0.37, 0.32, 1)
+OutlineButton/base_type = &"Button"
+OutlineButton/colors/font_color = Color(0.118, 0.102, 0.09, 1)
+OutlineButton/colors/font_focus_color = Color(0.118, 0.102, 0.09, 1)
+OutlineButton/colors/font_hover_color = Color(0.118, 0.102, 0.09, 1)
+OutlineButton/colors/font_hover_pressed_color = Color(0.118, 0.102, 0.09, 1)
+OutlineButton/colors/font_pressed_color = Color(0.118, 0.102, 0.09, 1)
+OutlineButton/colors/font_disabled_color = Color(0.227, 0.2, 0.176, 1)
+OutlineButton/styles/disabled = SubResource("Disabled")
+OutlineButton/styles/hover = SubResource("Outline")
+OutlineButton/styles/hover_pressed = SubResource("OutlinePressed")
+OutlineButton/styles/normal = SubResource("Outline")
+OutlineButton/styles/pressed = SubResource("OutlinePressed")
 OutlinedLabel/base_type = &"Label"
 OutlinedLabel/colors/font_color = Color(1, 1, 1, 1)
 OutlinedLabel/colors/font_outline_color = Color(0.118, 0.102, 0.09, 1)
@@ -264,6 +409,18 @@ PillPanel/base_type = &"PanelContainer"
 PillPanel/styles/panel = SubResource("PillPanel")
 SandPanel/base_type = &"PanelContainer"
 SandPanel/styles/panel = SubResource("SandPanel")
+SecondaryButton/base_type = &"Button"
+SecondaryButton/colors/font_color = Color(0.118, 0.102, 0.09, 1)
+SecondaryButton/colors/font_focus_color = Color(0.118, 0.102, 0.09, 1)
+SecondaryButton/colors/font_hover_color = Color(0.118, 0.102, 0.09, 1)
+SecondaryButton/colors/font_hover_pressed_color = Color(0.118, 0.102, 0.09, 1)
+SecondaryButton/colors/font_pressed_color = Color(0.118, 0.102, 0.09, 1)
+SecondaryButton/colors/font_disabled_color = Color(0.227, 0.2, 0.176, 1)
+SecondaryButton/styles/disabled = SubResource("Disabled")
+SecondaryButton/styles/hover = SubResource("White")
+SecondaryButton/styles/hover_pressed = SubResource("WhitePressed")
+SecondaryButton/styles/normal = SubResource("White")
+SecondaryButton/styles/pressed = SubResource("WhitePressed")
 TabBarPanel/base_type = &"PanelContainer"
 TabBarPanel/styles/panel = SubResource("TabBarPanel")
 TabButton/base_type = &"Button"
