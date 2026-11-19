@@ -28,6 +28,10 @@ extends Node3D
 ## menú para volver a la fase 1 a cambio de gemas (más gemas cuanto más lejos se llegó) y
 ## comprar mejoras permanentes con ellas. Mientras el menú está abierto, el combate queda en pausa.
 ##
+## Pausa (Scripts/pause_menu.gd): el botón "Menú" de arriba a la derecha (o el botón "atrás"
+## del celular) abre la pausa, con Continuar, Opciones y Salir al menú. Salir guarda la partida
+## y vuelve a Escenas/MainMenu.tscn.
+##
 ## Controles: tap / clic izquierdo en cualquier parte que no sea un botón = golpe.
 ## Barra espaciadora = golpe (para probar en la PC).
 
@@ -42,6 +46,8 @@ const BOSS_SCENES := [
 ## Nombres que se muestran en pantalla (mismo orden que BOSS_SCENES).
 const BOSS_NAMES := ["Foca", "Manatí", "Lobo marino", "Orca"]
 const SWIPE_MINIGAME_SCENE := preload("res://Escenas/Minigames/SwipeMinigame.tscn")
+## Escena a la que se vuelve con "Salir al menú" en la pausa.
+const MAIN_MENU_SCENE := "res://Escenas/MainMenu.tscn"
 
 @export_group("Enemigos")
 ## Vida de una sardina en la fase 1.
@@ -146,6 +152,7 @@ const SWIPE_MINIGAME_SCENE := preload("res://Escenas/Minigames/SwipeMinigame.tsc
 @onready var energy_label: Label = %EnergyLabel
 @onready var minigame_button: Button = %MinigameButton
 @onready var prestige_button: Button = %PrestigeButton
+@onready var pause_button: Button = %PauseButton
 
 ## Fase actual (empieza en 1).
 var stage := 1
@@ -164,6 +171,8 @@ var minigame: SwipeMinigame = null
 var prestige: Prestige
 ## Menú de prestigio abierto en este momento (null si está cerrado).
 var prestige_menu: PrestigeMenu = null
+## Menú de pausa abierto en este momento (null si está cerrado).
+var pause_menu: PauseMenu = null
 
 ## Enemigos de turno que siguen vivos (vacío mientras aparece el grupo siguiente).
 var enemies: Array[Node3D] = []
@@ -188,6 +197,7 @@ func _ready() -> void:
 	ring_button.pressed.connect(_on_ring_pressed)
 	minigame_button.pressed.connect(_on_minigame_pressed)
 	prestige_button.pressed.connect(_on_prestige_button_pressed)
+	pause_button.pressed.connect(_on_pause_pressed)
 	energy = Energy.new(max_energy, energy_minutes_per_point * 60.0)
 	prestige = Prestige.new(prestige_min_stage, gems_per_stage)
 	if reset_save_on_start:
@@ -205,6 +215,15 @@ func _ready() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
 		_save_game()
+	# Botón "atrás" de Android (en el proyecto está desactivado que cierre la app solo:
+	# "Quit On Go Back"). Cierra lo que esté abierto o, si no hay nada, abre la pausa.
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if is_pause_menu_open():
+			pause_menu.go_back()
+		elif is_prestige_menu_open():
+			_on_prestige_menu_closed()
+		else:
+			_on_pause_pressed()
 
 
 func _process(delta: float) -> void:
@@ -553,9 +572,9 @@ func is_prestige_menu_open() -> bool:
 	return prestige_menu != null
 
 
-## True si el combate está en pausa (minijuego o menú de prestigio abiertos).
+## True si el combate está en pausa (minijuego, menú de prestigio o pausa abiertos).
 func is_combat_paused() -> bool:
-	return is_minigame_active() or is_prestige_menu_open()
+	return is_minigame_active() or is_prestige_menu_open() or is_pause_menu_open()
 
 
 ## Se puede hacer prestigio si se llegó a la fase mínima y hay una pelea en curso (no en la
@@ -625,6 +644,41 @@ func _on_prestige_menu_closed() -> void:
 	prestige_menu.queue_free()
 	prestige_menu = null
 	_update_hud()
+
+
+# ---------------------------------------------------------------- pausa
+
+func is_pause_menu_open() -> bool:
+	return pause_menu != null
+
+
+## Abre la pausa. No se puede en la espera entre un grupo y el siguiente (los 0,8 s sin
+## enemigos): el oro del grupo ya se cobró pero la pelea todavía no avanzó, así que salir
+## al menú ahí guardaría la misma pelea con el oro cobrado (se podría repetir para farmear).
+func _on_pause_pressed() -> void:
+	if is_combat_paused() or enemies.is_empty():
+		return
+	pause_menu = PauseMenu.new()
+	add_child(pause_menu)
+	pause_menu.resume_requested.connect(_on_pause_resume_requested)
+	pause_menu.main_menu_requested.connect(_on_pause_main_menu_requested)
+	AudioManager.play_sfx("tick")
+
+
+func _on_pause_resume_requested() -> void:
+	if not is_pause_menu_open():
+		return
+	pause_menu.queue_free()
+	pause_menu = null
+	AudioManager.play_sfx("tick")
+
+
+## Guarda y vuelve al menú de inicio. Se retoma desde el principio de la pelea actual
+## (igual que al cerrar la app: la vida a medias del enemigo no se guarda).
+func _on_pause_main_menu_requested() -> void:
+	_save_game()
+	AudioManager.play_sfx("tick")
+	get_tree().change_scene_to_file(MAIN_MENU_SCENE)
 
 
 # ---------------------------------------------------------------- guardado
@@ -720,7 +774,8 @@ func _update_timer_label() -> void:
 func _is_over_ui(screen_position: Vector2) -> bool:
 	return upgrade_bar.get_global_rect().has_point(screen_position) \
 		or minigame_button.get_global_rect().has_point(screen_position) \
-		or prestige_button.get_global_rect().has_point(screen_position)
+		or prestige_button.get_global_rect().has_point(screen_position) \
+		or pause_button.get_global_rect().has_point(screen_position)
 
 
 ## Número de daño que sale de arriba del enemigo, con un poco de desvío al azar

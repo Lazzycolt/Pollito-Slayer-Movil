@@ -236,3 +236,17 @@ grow_vertical = 0
 focus_mode = 0
 theme_override_font_sizes/font_size = 24
 text = "Prestigio"
+
+[node name="PauseButton" type="Button" parent="HUD" unique_id=1647203385]
+unique_name_in_owner = true
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -150.0
+offset_top = 16.0
+offset_right = -16.0
+offset_bottom = 92.0
+grow_horizontal = 0
+focus_mode = 0
+theme_override_font_sizes/font_size = 28
+text = "Menú"
