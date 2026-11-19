@@ -3,7 +3,8 @@ extends Control
 ## Menú de inicio: es la primera escena que se abre al lanzar el juego.
 ##
 ## Muestra el fondo de la playa, el logo y tres botones:
-## - "Iniciar juego": hace un fundido a negro y carga Principal.tscn.
+## - "Iniciar juego": hace un fundido a negro con el cartel "Cargando..." y carga
+##   Principal.tscn en segundo plano (ver _on_play_pressed).
 ## - "Opciones": abre el menú de volumen (OptionsMenu, en options_menu.gd).
 ## - "Salir": cierra la app (se esconde en plataformas donde no tiene sentido, como la web).
 ##
@@ -34,10 +35,17 @@ const BACKGROUND_FOCUS_X := 0.64
 var _background: TextureRect
 var _logo: TextureRect
 var _fade: ColorRect
+## Cartel "Cargando..." que aparece sobre el negro del fundido.
+var _loading_box: VBoxContainer
+var _loading_label: Label
 ## Menú de opciones abierto, o null si está cerrado.
 var _options: OptionsMenu
 ## True mientras se hace el fundido, para que un doble toque no cargue dos veces.
 var _leaving := false
+## True mientras se espera que termine de cargar la escena del juego.
+var _loading := false
+## Segundos desde que empezó la carga (para animar los puntitos de "Cargando...").
+var _loading_time := 0.0
 
 
 func _ready() -> void:
@@ -58,14 +66,50 @@ func _notification(what: int) -> void:
 			_on_quit_pressed()
 
 
+## Empieza a cargar el juego en segundo plano (otro hilo) mientras la pantalla funde a
+## negro y aparece "Cargando...". Cuando termina, _process cambia de escena.
+## Por qué: la primera vez que se abre el juego Godot compila los shaders (los programas
+## que dibujan cada material) y tarda unos segundos; sin el cartel parecía que se colgaba.
+## Las veces siguientes los lee de una caché (user://shader_cache) y es mucho más rápido.
 func _on_play_pressed() -> void:
 	if _leaving:
 		return
 	_leaving = true
 	AudioManager.play_sfx("tick")
+	if ResourceLoader.load_threaded_request(game_scene) != OK:
+		# Si no se pudo pedir la carga en segundo plano, se carga de la forma simple.
+		push_warning("No se pudo cargar en segundo plano, se carga directo.")
+		get_tree().change_scene_to_file(game_scene)
+		return
+	_fade.mouse_filter = Control.MOUSE_FILTER_STOP  # ya no se pueden tocar los botones
 	var tween := create_tween()
 	tween.tween_property(_fade, "color:a", 1.0, fade_time)
-	tween.tween_callback(func() -> void: get_tree().change_scene_to_file(game_scene))
+	tween.tween_callback(_show_loading)
+
+
+func _show_loading() -> void:
+	_loading_box.visible = true
+	_loading = true
+
+
+## Mientras carga: anima los puntitos y, cuando la escena está lista, cambia a ella.
+func _process(delta: float) -> void:
+	if not _loading:
+		return
+	_loading_time += delta
+	_loading_label.text = "Cargando" + ".".repeat(1 + int(_loading_time * 2.5) % 3)
+	match ResourceLoader.load_threaded_get_status(game_scene):
+		ResourceLoader.THREAD_LOAD_LOADED:
+			_loading = false
+			# Se espera un cuadro para que el cartel llegue a dibujarse con su texto final:
+			# si los shaders tardan en compilarse, es lo que queda en pantalla mientras tanto.
+			await get_tree().process_frame
+			var scene := ResourceLoader.load_threaded_get(game_scene) as PackedScene
+			get_tree().change_scene_to_packed(scene)
+		ResourceLoader.THREAD_LOAD_FAILED, ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
+			_loading = false
+			push_warning("Falló la carga en segundo plano, se carga directo.")
+			get_tree().change_scene_to_file(game_scene)
 
 
 func _on_options_pressed() -> void:
@@ -168,6 +212,21 @@ func _build_ui() -> void:
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fade)
 
+	# Cartel de carga: va encima del negro y solo se muestra después del fundido.
+	_loading_box = VBoxContainer.new()
+	_loading_box.name = "Loading"
+	_loading_box.visible = false
+	_loading_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	_loading_box.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_loading_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_loading_box.add_theme_constant_override("separation", 16)
+	add_child(_loading_box)
+
+	_loading_label = _make_loading_label("Cargando.", 52, PLAY_COLOR)
+	_loading_box.add_child(_loading_label)
+	_loading_box.add_child(_make_loading_label("La primera vez puede tardar unos segundos", 24,
+		Color(TEXT_LIGHT, 0.7)))
+
 
 ## Escala el fondo para que cubra todo el alto y lo corre de lado para que se vea
 ## la parte de BACKGROUND_FOCUS_X. Se llama de nuevo si cambia el tamaño de la pantalla.
@@ -205,6 +264,16 @@ func _make_button(text: String, color: Color, font_color: Color, font_size: int)
 	for color_name in ["font_color", "font_hover_color", "font_pressed_color"]:
 		button.add_theme_color_override(color_name, font_color)
 	return button
+
+
+func _make_loading_label(text: String, font_size: int, color: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	return label
 
 
 ## Caja redondeada con un borde marrón oscuro, como el contorno del logo.
