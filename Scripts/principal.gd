@@ -213,6 +213,7 @@ func _ready() -> void:
 	hud.prestige_requested.connect(_on_prestige_button_pressed)
 	hud.pause_requested.connect(_on_pause_pressed)
 	hud.ad_requested.connect(_on_ad_requested)
+	hud.tab_opened.connect(_on_tab_opened)
 	energy =Energy.new(max_energy, energy_minutes_per_point * 60.0)
 	prestige = Prestige.new(prestige_min_stage, gems_per_stage)
 	if reset_save_on_start:
@@ -589,6 +590,12 @@ func _on_minigame_pressed() -> void:
 	minigame.ended.connect(_on_minigame_ended)
 	minigame.closed.connect(_on_minigame_closed)
 	minigame.start(pollito, self, enemy_spawn.global_position)
+	# Tutorial (paso 6): la primera vez, una manito muestra el gesto. No usa el globo del
+	# HUD (que está escondido durante el minijuego), así que se da por visto enseguida.
+	if Tutorial.is_enabled() and not tutorial.is_seen("swipe"):
+		minigame.show_swipe_hint()
+		_finish_tutorial("minigames")
+		tutorial.finish("swipe")
 
 
 ## Se acabó el tiempo del minijuego: se cobra la recompensa enseguida (antes de tocar
@@ -641,6 +648,7 @@ func is_prestige_unlocked() -> bool:
 func _on_prestige_button_pressed() -> void:
 	if is_combat_paused() or not is_prestige_unlocked():
 		return
+	_finish_tutorial("prestige")
 	prestige_menu = PrestigeMenu.new()
 	add_child(prestige_menu)
 	prestige_menu.upgrade_requested.connect(_on_prestige_upgrade_requested)
@@ -774,6 +782,7 @@ func _on_ad_requested(placement: String) -> void:
 func _on_gold_ad_pressed() -> void:
 	if not can_watch_ad("gold"):
 		return
+	_finish_tutorial("video")
 	var rewarded: bool = await _watch_ad("gold")
 	if not rewarded:
 		return
@@ -877,7 +886,9 @@ func _update_hud() -> void:
 
 	# Pestañas con desbloqueo progresivo: bloqueadas dicen cuándo se abren.
 	if is_minigames_unlocked():
-		hud.set_tab_state("minigames", "Minijuegos", false)
+		# Recién desbloqueada (tutorial, paso 5): dice "¡Nuevo!" hasta que se abre.
+		var is_new := Tutorial.is_enabled() and not tutorial.is_seen("minigames")
+		hud.set_tab_state("minigames", "Minijuegos\n¡Nuevo!" if is_new else "Minijuegos", false)
 	else:
 		hud.set_tab_state("minigames", "Minijuegos\nTras el jefe", true,
 			"Vencé al primer jefe para desbloquear los minijuegos. Dan oro a cambio de energía.")
@@ -914,6 +925,24 @@ func _update_tutorial() -> void:
 	elif tutorial.can_show("first_boss") and is_boss_fight():
 		_show_tutorial("first_boss",
 			"¡Un jefe! Ganale antes de que se acabe el tiempo.", "boss_timer", TUTORIAL_INFO_SECONDS)
+	elif tutorial.can_show("minigames") and is_minigames_unlocked():
+		_show_tutorial("minigames",
+			"¡Desbloqueaste los minijuegos! Dan oro a cambio de energía, que se recarga sola.",
+			"tab_minigames")
+	elif tutorial.can_show("video") and tutorial.is_seen("minigames") and can_watch_ad("gold"):
+		# Monetización ética: se avisa una sola vez y se aclara que es opcional.
+		_show_tutorial("video", "Opcional: mirá un video para ganar oro extra.", "ad_gold",
+			TUTORIAL_INFO_SECONDS)
+	elif tutorial.can_show("prestige") and is_prestige_unlocked():
+		_show_tutorial("prestige",
+			"¡Prestigio desbloqueado! Volvé a la fase 1 a cambio de gemas para mejoras permanentes.",
+			"tab_prestige", TUTORIAL_INFO_SECONDS + 2.0)
+
+
+## El HUD avisa que se abrió una pestaña (tutorial: el paso de minijuegos se cumple al abrirla).
+func _on_tab_opened(tab: String) -> void:
+	if tab == "minigames":
+		_finish_tutorial("minigames")
 
 
 ## Muestra un consejo. Si "seconds" es mayor que 0, se va solo después de ese tiempo

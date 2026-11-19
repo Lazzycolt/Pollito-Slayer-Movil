@@ -12,7 +12,8 @@ extends RefCounted
 ## funciona igual desde el menú de inicio y desde la pausa, y se puede volver a activar.
 
 ## Pasos del tutorial, en el orden en que suelen aparecer.
-const STEPS := ["tap", "first_upgrade", "first_boss", "boss_timeout"]
+const STEPS := ["tap", "first_upgrade", "first_boss", "boss_timeout", "minigames", "swipe",
+	"video", "prestige"]
 ## Clave en settings.json: false si el jugador tocó "Saltar tutorial".
 const SETTING_KEY := "tutorial_enabled"
 

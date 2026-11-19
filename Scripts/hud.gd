@@ -37,6 +37,8 @@ signal prestige_requested
 signal ad_requested(placement: String)
 ## Tocaron el botón de pausa (engranaje).
 signal pause_requested
+## Se abrió el panel de una pestaña desbloqueada (lo usa el tutorial).
+signal tab_opened(tab: String)
 
 ## Íconos del HUD (SVG hechos a mano en Assets/UI/Icons/; Godot los importa como imagen).
 ## Para cambiar el dibujo alcanza con reemplazar el archivo.
@@ -209,8 +211,9 @@ func set_ad(placement: String, text: String, enabled: bool) -> void:
 ## "target" puede ser:
 ##   "point"        -> una manito en "point" (posición de pantalla), para "tocá para pegar";
 ##   "buy_coop"     -> el botón de comprar el gallinero (o la pestaña Mejoras si está cerrada);
-##   "tab_upgrades" -> la pestaña Mejoras;
-##   "boss_timer"   -> la barra de vida del jefe con su temporizador.
+##   "tab_upgrades", "tab_minigames", "tab_prestige" -> esa pestaña;
+##   "boss_timer"   -> la barra de vida del jefe con su temporizador;
+##   "ad_gold"      -> el botón del video de oro.
 func show_tip(text: String, target: String, point := Vector2.ZERO) -> void:
 	_tip_label.text = text
 	_tip_target = target
@@ -302,7 +305,10 @@ func _on_tab_pressed(tab: String) -> void:
 		prestige_requested.emit()
 		return
 	# La pestaña abierta se cierra; cualquier otra se abre.
+	var opening := tab != _open_tab
 	_show_tab("" if tab == _open_tab else tab)
+	if opening and not is_tab_locked(tab):
+		tab_opened.emit(tab)
 
 
 func _show_tab(tab: String) -> void:
@@ -339,8 +345,10 @@ func _get_tip_target_rect() -> Rect2:
 			if _panel.visible and _open_tab == TAB_UPGRADES:
 				return _rows["coop"].button.get_global_rect()
 			return _tab_buttons[TAB_UPGRADES].get_global_rect()
-		"tab_upgrades":
-			return _tab_buttons[TAB_UPGRADES].get_global_rect()
+		"tab_upgrades", "tab_minigames", "tab_prestige":
+			return _tab_buttons[_tip_target.trim_prefix("tab_")].get_global_rect()
+		"ad_gold":
+			return _ad_buttons["gold"].get_global_rect()
 		"boss_timer":
 			# La barra de vida junto con el temporizador: así la flecha queda en el medio de la
 			# pantalla y no encima de los botones de video (que están debajo del temporizador).

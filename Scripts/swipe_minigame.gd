@@ -25,6 +25,9 @@ extends CanvasLayer
 ##
 ## Controles: deslizar el dedo (o arrastrar con el mouse) hacia arriba, abajo, izquierda o
 ## derecha. En la PC también sirven las flechas del teclado y WASD.
+##
+## Tutorial: la primera vez, principal.gd llama a show_swipe_hint() y una manito muestra el
+## gesto en la dirección de la flecha actual, hasta el primer swipe correcto.
 
 ## Se acabó el tiempo. Quien escuche decide la recompensa y la muestra con show_results().
 signal ended(score: int)
@@ -40,6 +43,10 @@ const ARROW_SHAPE := [
 	Vector2(0.0, -0.5), Vector2(0.45, -0.02), Vector2(0.17, -0.02), Vector2(0.17, 0.5),
 	Vector2(-0.17, 0.5), Vector2(-0.17, -0.02), Vector2(-0.45, -0.02),
 ]
+## Manito del tutorial (show_swipe_hint): ícono, tamaño y cuánto se desliza.
+const HAND_ICON := preload("res://Assets/UI/Icons/hand.svg")
+const HINT_HAND_SIZE := 120.0
+const HINT_SWIPE_DISTANCE := 110.0
 ## Tamaño de la bolsa de entrenamiento (cubo gris de testeo hasta que haya modelo).
 const BAG_SIZE := Vector3(0.7, 1.3, 0.7)
 ## Ancho de las franjas de los bordes que marcan las 4 direcciones (píxeles).
@@ -130,6 +137,9 @@ var _results_score_label: Label
 var _results_reward_label: Label
 ## Franjas de los bordes, en el mismo orden que Direction.
 var _edges: Array[ColorRect] = []
+## Manito del tutorial (null si no se muestra) y su animación.
+var _hint_hand: TextureRect = null
+var _hint_tween: Tween
 
 
 func _ready() -> void:
@@ -161,6 +171,52 @@ func start(pollito: Node3D, bag_parent: Node3D, bag_position: Vector3) -> void:
 		_queue.append(_new_combo())
 	_next_combo()
 	_refresh_labels()
+
+
+## Tutorial: una manito que hace el swipe de la flecha actual, una y otra vez, hasta que el
+## jugador acierta el primero. Se llama después de start().
+func show_swipe_hint() -> void:
+	_hint_hand = TextureRect.new()
+	_hint_hand.name = "SwipeHint"
+	_hint_hand.texture = HAND_ICON
+	_hint_hand.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_hint_hand.size = Vector2(HINT_HAND_SIZE, HINT_HAND_SIZE)
+	_hint_hand.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_root.add_child(_hint_hand)
+	_animate_swipe_hint()
+
+
+## La manito aparece, se desliza en la dirección de la flecha actual y se desvanece (en loop).
+func _animate_swipe_hint() -> void:
+	if _hint_tween:
+		_hint_tween.kill()
+	var screen := get_viewport().get_visible_rect().size
+	# Más abajo que el número de la cuenta regresiva (que está en el centro de la pantalla).
+	var center := Vector2(screen.x * 0.5, screen.y * 0.74)
+	var direction := Vector2.UP.rotated(_combo[_progress] * PI * 0.5)
+	# El dibujo apunta con el dedo arriba a la izquierda: se corre para que el dedo quede
+	# sobre el recorrido.
+	var finger := Vector2(HINT_HAND_SIZE * 0.4, HINT_HAND_SIZE * 0.12)
+	var from := center - direction * HINT_SWIPE_DISTANCE - finger
+	var to := center + direction * HINT_SWIPE_DISTANCE - finger
+	_hint_tween = _hint_hand.create_tween().set_loops()
+	_hint_tween.tween_callback(func() -> void:
+		_hint_hand.position = from
+		_hint_hand.modulate.a = 0.0)
+	_hint_tween.tween_property(_hint_hand, "modulate:a", 1.0, 0.2)
+	_hint_tween.tween_property(_hint_hand, "position", to, 0.6) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	_hint_tween.tween_property(_hint_hand, "modulate:a", 0.0, 0.25)
+	_hint_tween.tween_interval(0.3)
+
+
+func _hide_swipe_hint() -> void:
+	if _hint_hand == null:
+		return
+	if _hint_tween:
+		_hint_tween.kill()
+	_hint_hand.queue_free()
+	_hint_hand = null
 
 
 ## Muestra la recompensa en la pantalla de resultados (la calcula principal.gd).
@@ -276,6 +332,7 @@ func _on_swipe(direction: int) -> void:
 	if state != State.PLAYING:
 		return
 	if direction == _combo[_progress]:
+		_hide_swipe_hint()  # ya entendió el gesto
 		_progress += 1
 		_pollito.punch()
 		_hit_bag()
@@ -311,6 +368,7 @@ func _complete_combo() -> void:
 func _finish() -> void:
 	state = State.RESULTS
 	_pressing = false
+	_hide_swipe_hint()
 	AudioManager.play_sfx("timeout", 0.0)
 	_results_score_label.text = "Puntaje: %d   (ronda %d)" % [score, round_number]
 	_results_reward_label.text = ""
