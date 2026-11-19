@@ -196,6 +196,16 @@ var boss_time_left := 0.0
 ## Último segundo del temporizador que hizo "tic" (para sonar una sola vez por segundo).
 var _last_tick_second := -1
 
+## Tutorial (Scripts/tutorial.gd): qué consejos ya se vieron. Cuándo aparece cada uno lo
+## decide _update_tutorial(); el globo lo dibuja el HUD.
+var tutorial := Tutorial.new()
+## Golpes dados desde que apareció el consejo "tocá para pegar" (se va a los 3).
+var _tutorial_taps := 0
+## Golpes que hay que dar para que se vaya el consejo de pegar.
+const TUTORIAL_TAPS_NEEDED := 3
+## Segundos que se ven los consejos que no esperan una acción (jefe, timeout).
+const TUTORIAL_INFO_SECONDS := 6.0
+
 
 func _ready() -> void:
 	hud.building_buy_requested.connect(_on_building_buy_requested)
@@ -236,6 +246,10 @@ func _process(delta: float) -> void:
 	# y se actualiza el texto con la cuenta regresiva hasta el próximo punto.
 	energy.update()
 	_update_energy_ui()
+	# Si desactivaron el tutorial desde Opciones (en la pausa), se saca el consejo que había.
+	if tutorial.current != "" and not Tutorial.is_enabled():
+		tutorial.current = ""
+		hud.hide_tip()
 
 	# Con el minijuego o el menú de prestigio abiertos el combate está en pausa
 	# (el tiempo del jefe no corre).
@@ -282,6 +296,10 @@ func _attack() -> void:
 	pollito.punch()
 	if enemies.is_empty():
 		return  # el golpe se ve igual, pero no hay a quién pegarle
+	if tutorial.current == "tap":
+		_tutorial_taps += 1
+		if _tutorial_taps >= TUTORIAL_TAPS_NEEDED:
+			_finish_tutorial("tap")
 	var damage := get_damage()
 	# Golpe crítico (mejora de prestigio): a veces el golpe pega varias veces más fuerte.
 	var is_crit := randf() < prestige.get_crit_chance()
@@ -319,6 +337,8 @@ func _launch_enemy(dead_enemy: Node3D) -> void:
 
 ## Se terminó el grupo: se cobra el oro y, después de una pausa, aparece el siguiente.
 func _finish_wave() -> void:
+	if tutorial.current == "first_boss":
+		_finish_tutorial("first_boss")  # le ganaron al jefe: ya no hace falta el consejo
 	var reward := get_enemy_gold() * wave_size
 	gold += reward
 	AudioManager.play_sfx("gold", 0.0)
@@ -335,6 +355,13 @@ func _finish_wave() -> void:
 func _on_boss_timeout() -> void:
 	var boss: Node3D = enemies.pop_back()
 	_show_popup("¡Se acabó el tiempo!", Color(1.0, 0.35, 0.3), _screen_center())
+	# Tutorial: la primera vez que se escapa un jefe se explica qué hacer (reemplaza al
+	# consejo del jefe, si seguía en pantalla).
+	_finish_tutorial("first_boss")
+	if tutorial.can_show("boss_timeout"):
+		_show_tutorial("boss_timeout",
+			"Volvés al principio de la fase. Mejorá los edificios y volvé a intentarlo.",
+			"buy_coop", TUTORIAL_INFO_SECONDS)
 	AudioManager.play_sfx("timeout", 0.0)
 	_vibrate(kill_vibration_ms)
 	var tween := boss.create_tween()
@@ -508,6 +535,7 @@ func _on_upgrade_pressed() -> void:
 		return
 	gold -= cost
 	damage_level += 1
+	_finish_tutorial("first_upgrade")
 	AudioManager.play_sfx("upgrade", 0.0)
 	_save_game()
 	_update_hud()
@@ -793,6 +821,7 @@ func _save_game() -> void:
 	}
 	data.merge(energy.to_dict())  # "energy" y "energy_charge_start"
 	data.merge(prestige.to_dict())  # "gems", "prestige_levels" y "prestige_count"
+	data.merge(tutorial.to_dict())  # "tutorial_seen"
 	SaveGame.save(data)
 
 
@@ -811,6 +840,7 @@ func _load_game() -> void:
 	for placement in ad_ready_at:
 		ad_ready_at[placement] = float(saved_ads.get(placement, 0.0))
 	prestige.load_dict(data)
+	tutorial.load_dict(data)  # partida de antes del tutorial: se dan todos por vistos
 	# El máximo de energía va antes de cargarla: si no, se recortaría a 5.
 	energy.set_max_energy(max_energy + prestige.get_extra_energy())
 	energy.load_dict(data)  # también suma lo que se recargó con el juego cerrado
@@ -863,6 +893,49 @@ func _update_hud() -> void:
 			"Llegá a la fase %d para desbloquear el prestigio: volvés a la fase 1 a cambio de gemas para mejoras permanentes." % prestige.min_stage)
 	_update_timer_label()
 	_update_energy_ui()
+	_update_tutorial()
+
+
+# ---------------------------------------------------------------- tutorial
+
+## Muestra el próximo consejo que corresponda, si no hay otro en pantalla. Se llama cada vez
+## que cambia algo en el HUD (golpes, oro, peleas nuevas).
+func _update_tutorial() -> void:
+	if enemies.is_empty() or is_combat_paused():
+		return  # entre grupos o con un menú abierto no aparecen consejos nuevos
+	if tutorial.can_show("tap") and not is_boss_fight():
+		_tutorial_taps = 0
+		var point := camera.unproject_position(enemy_spawn.global_position + Vector3.UP * 0.5)
+		_show_tutorial("tap", "Tocá la pantalla para pegarle a las sardinas.", "point", 0.0, point)
+	elif tutorial.can_show("first_upgrade") and tutorial.is_seen("tap") \
+			and gold >= get_upgrade_cost():
+		_show_tutorial("first_upgrade",
+			"¡Ya te alcanza el oro! Mejorá el Gallinero para pegar más fuerte.", "buy_coop")
+	elif tutorial.can_show("first_boss") and is_boss_fight():
+		_show_tutorial("first_boss",
+			"¡Un jefe! Ganale antes de que se acabe el tiempo.", "boss_timer", TUTORIAL_INFO_SECONDS)
+
+
+## Muestra un consejo. Si "seconds" es mayor que 0, se va solo después de ese tiempo
+## (para los que no esperan una acción del jugador).
+func _show_tutorial(step: String, text: String, target: String, seconds := 0.0,
+		point := Vector2.ZERO) -> void:
+	tutorial.start(step)
+	hud.show_tip(text, target, point)
+	if seconds > 0.0:
+		await get_tree().create_timer(seconds).timeout
+		if tutorial.current == step:
+			_finish_tutorial(step)
+
+
+## Da un paso por visto y saca el consejo si era el que estaba en pantalla.
+func _finish_tutorial(step: String) -> void:
+	var was_showing := tutorial.current == step
+	tutorial.finish(step)
+	if was_showing:
+		hud.hide_tip()
+		_save_game()  # así un consejo visto no vuelve a aparecer si se cierra la app
+		_update_tutorial()  # puede tocarle al siguiente
 
 
 ## Texto de la energía (con la cuenta regresiva hasta el próximo punto) y estado del botón

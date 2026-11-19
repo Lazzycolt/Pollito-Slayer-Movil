@@ -49,6 +49,13 @@ const PLAY_ICON := preload("res://Assets/UI/Icons/play.svg")
 const COOP_ICON := preload("res://Assets/UI/Icons/coop.svg")
 const RING_ICON := preload("res://Assets/UI/Icons/ring.svg")
 const PUNCHING_BAG_ICON := preload("res://Assets/UI/Icons/punching_bag.svg")
+const HAND_ICON := preload("res://Assets/UI/Icons/hand.svg")
+const ARROW_DOWN_ICON := preload("res://Assets/UI/Icons/arrow_down.svg")
+
+## Consejos del tutorial (show_tip): ancho del cartel y tamaño de la flecha y la manito.
+const TIP_WIDTH := 560.0
+const TIP_ARROW_SIZE := 56.0
+const TIP_HAND_SIZE := 96.0
 
 const TAB_UPGRADES := "upgrades"
 const TAB_MINIGAMES := "minigames"
@@ -105,6 +112,14 @@ var _pause_button: Button
 ## Por cada pestaña: su punto rojo y si hay algo para comprar ahí.
 var _alert_dots := {}
 var _tab_alerts := {}
+## Consejo del tutorial: cartel con texto, flecha que señala y manito (solo para "pegar").
+var _tip: PanelContainer
+var _tip_label: Label
+var _tip_arrow: TextureRect
+var _tip_hand: TextureRect
+## A qué apunta el consejo (ver _get_tip_target_rect) y, para "point", el punto de pantalla.
+var _tip_target := ""
+var _tip_point := Vector2.ZERO
 
 ## Pestaña abierta ("" = panel cerrado). Arranca en Mejoras para que se vean los edificios.
 var _open_tab := TAB_UPGRADES
@@ -130,8 +145,15 @@ func _ready() -> void:
 	_build_pause_button()
 	_build_ad_column()
 	_build_bottom_area()
+	_build_tip()  # al final: queda dibujado arriba de todo lo demás
 	_show_tab(_open_tab)
 	_set_timer_warning(false)
+
+
+func _process(_delta: float) -> void:
+	# El consejo sigue a lo que señala (por ejemplo, si se abre o cierra el panel).
+	if _tip.visible:
+		_place_tip()
 
 
 # ---------------------------------------------------------------- datos (los pone principal.gd)
@@ -181,6 +203,26 @@ func set_ad(placement: String, text: String, enabled: bool) -> void:
 	var button: Button = _ad_buttons[placement]
 	button.text = text
 	button.disabled = not enabled
+
+
+## Muestra un consejo del tutorial que señala algo de la pantalla. No bloquea los toques.
+## "target" puede ser:
+##   "point"        -> una manito en "point" (posición de pantalla), para "tocá para pegar";
+##   "buy_coop"     -> el botón de comprar el gallinero (o la pestaña Mejoras si está cerrada);
+##   "tab_upgrades" -> la pestaña Mejoras;
+##   "boss_timer"   -> la barra de vida del jefe con su temporizador.
+func show_tip(text: String, target: String, point := Vector2.ZERO) -> void:
+	_tip_label.text = text
+	_tip_target = target
+	_tip_point = point
+	_tip.visible = true
+	_place_tip()
+
+
+func hide_tip() -> void:
+	_tip.visible = false
+	_tip_arrow.visible = false
+	_tip_hand.visible = false
 
 
 ## Temporizador del jefe (solo se ve en su pelea). "warning" lo pone en rojo.
@@ -286,6 +328,59 @@ func _show_tab(tab: String) -> void:
 		_tab_buttons[button_tab].theme_type_variation = variation
 		_tab_buttons[button_tab].icon = LOCK_ICON if is_tab_locked(button_tab) else null
 	_refresh_alert_dots()
+
+
+## Rectángulo de pantalla de lo que señala el consejo.
+func _get_tip_target_rect() -> Rect2:
+	match _tip_target:
+		"point":
+			return Rect2(_tip_point, Vector2.ZERO)
+		"buy_coop":
+			if _panel.visible and _open_tab == TAB_UPGRADES:
+				return _rows["coop"].button.get_global_rect()
+			return _tab_buttons[TAB_UPGRADES].get_global_rect()
+		"tab_upgrades":
+			return _tab_buttons[TAB_UPGRADES].get_global_rect()
+		"boss_timer":
+			# La barra de vida junto con el temporizador: así la flecha queda en el medio de la
+			# pantalla y no encima de los botones de video (que están debajo del temporizador).
+			return _health_bar.get_global_rect().merge(_timer_panel.get_global_rect())
+	return Rect2()
+
+
+## Ubica el cartel, la flecha (o la manito) según lo que se señala. Se llama todos los frames
+## mientras hay un consejo, así la flecha "rebota" y sigue al objetivo.
+func _place_tip() -> void:
+	var screen := get_viewport().get_visible_rect().size
+	var target := _get_tip_target_rect()
+	var bob := sin(Time.get_ticks_msec() / 160.0) * 8.0
+	var tip_size := _tip.get_combined_minimum_size()
+	tip_size.x = TIP_WIDTH
+	_tip.size = tip_size
+
+	var tip_y := 0.0
+	if _tip_target == "point":
+		# Manito sobre el punto (bajando y subiendo como si tocara) y el cartel arriba.
+		_tip_arrow.visible = false
+		_tip_hand.visible = true
+		_tip_hand.position = target.position + Vector2(-TIP_HAND_SIZE * 0.3, bob)
+		tip_y = target.position.y - tip_size.y - 40.0
+	else:
+		# Flecha entre el cartel y el objetivo: si el objetivo está abajo, el cartel va arriba
+		# y la flecha apunta para abajo; si está arriba, al revés.
+		_tip_hand.visible = false
+		_tip_arrow.visible = true
+		var center_x := target.get_center().x - TIP_ARROW_SIZE * 0.5
+		var target_is_low := target.get_center().y > screen.y * 0.5
+		_tip_arrow.flip_v = not target_is_low
+		if target_is_low:
+			_tip_arrow.position = Vector2(center_x, target.position.y - TIP_ARROW_SIZE - 4.0 + bob)
+			tip_y = target.position.y - TIP_ARROW_SIZE - tip_size.y - 8.0
+		else:
+			_tip_arrow.position = Vector2(center_x, target.end.y + 4.0 + bob)
+			tip_y = target.end.y + TIP_ARROW_SIZE + 8.0
+	var tip_x := clampf(target.get_center().x - TIP_WIDTH * 0.5, 16.0, screen.x - TIP_WIDTH - 16.0)
+	_tip.position = Vector2(tip_x, tip_y)
 
 
 func _set_timer_warning(warning: bool) -> void:
@@ -394,6 +489,29 @@ func _build_pause_button() -> void:
 	_pause_button.theme_type_variation = &"IconButton"
 	_pause_button.pressed.connect(func() -> void: pause_requested.emit())
 	add_child(_pause_button)
+
+
+## Cartel, flecha y manito de los consejos del tutorial. Ninguno recibe toques: el juego
+## sigue normal debajo (los consejos no pausan).
+func _build_tip() -> void:
+	_tip = PanelContainer.new()
+	_tip.name = "TutorialTip"
+	_tip.theme_type_variation = &"CardPanel"
+	_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tip.custom_minimum_size.x = TIP_WIDTH
+	add_child(_tip)
+	_tip_label = _make_label("", 26)
+	_tip_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tip_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_tip.add_child(_tip_label)
+
+	_tip_arrow = _make_icon(ARROW_DOWN_ICON, TIP_ARROW_SIZE)
+	_tip_arrow.size = Vector2(TIP_ARROW_SIZE, TIP_ARROW_SIZE)
+	add_child(_tip_arrow)
+	_tip_hand = _make_icon(HAND_ICON, TIP_HAND_SIZE)
+	_tip_hand.size = Vector2(TIP_HAND_SIZE, TIP_HAND_SIZE)
+	add_child(_tip_hand)
+	hide_tip()
 
 
 ## Columna de botones redondos de video, a la derecha.

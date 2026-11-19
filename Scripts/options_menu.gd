@@ -1,6 +1,7 @@
 class_name OptionsMenu
 extends CanvasLayer
-## Menú de opciones: dos barras para el volumen de la música y de los efectos.
+## Menú de opciones: dos barras para el volumen de la música y de los efectos, y el botón
+## "Saltar tutorial" (o "Mostrar tutorial" si ya se saltó; se guarda en settings.json).
 ##
 ## Cómo se usa (lo hace main_menu.gd):
 ##     var options := OptionsMenu.new()
@@ -25,6 +26,7 @@ const GRABBER_SIZE := 56
 
 ## Textos de cada barra al lado de su porcentaje, para actualizarlos al moverla.
 var _percent_labels := {}
+var _tutorial_button: Button
 
 
 func _init() -> void:
@@ -44,6 +46,18 @@ func _on_slider_changed(value: float, bus_name: StringName) -> void:
 	# Con los efectos suena un "tic" para que se escuche el volumen nuevo.
 	if bus_name == AudioManager.SFX_BUS:
 		AudioManager.play_sfx("tick", 0.0)
+
+
+## Alterna el tutorial: lo salta (no aparecen más consejos) o lo vuelve a activar
+## (aparecen los consejos que todavía no se vieron).
+func _on_tutorial_pressed() -> void:
+	Tutorial.set_enabled(not Tutorial.is_enabled())
+	AudioManager.play_sfx("tick")
+	_update_tutorial_button()
+
+
+func _update_tutorial_button() -> void:
+	_tutorial_button.text = "Saltar tutorial" if Tutorial.is_enabled() else "Mostrar tutorial"
 
 
 # ---------------------------------------------------------------- interfaz
@@ -84,6 +98,23 @@ func _build_ui() -> void:
 
 	box.add_child(_build_volume_row("Música", AudioManager.MUSIC_BUS))
 	box.add_child(_build_volume_row("Efectos", AudioManager.SFX_BUS))
+
+	# Tutorial: botón más discreto que "Cerrar" (borde naranja, sin relleno).
+	_tutorial_button = Button.new()
+	_tutorial_button.name = "TutorialButton"
+	_tutorial_button.focus_mode = Control.FOCUS_NONE
+	_tutorial_button.custom_minimum_size = Vector2(0, 80)
+	_tutorial_button.add_theme_font_size_override("font_size", 28)
+	for state in ["normal", "hover", "pressed"]:
+		var outline_box := _make_box(Color(1, 1, 1, 0.12 if state == "pressed" else 0.0), 18)
+		outline_box.set_border_width_all(4)
+		outline_box.border_color = BUTTON_COLOR
+		_tutorial_button.add_theme_stylebox_override(state, outline_box)
+	for color_name in ["font_color", "font_hover_color", "font_pressed_color"]:
+		_tutorial_button.add_theme_color_override(color_name, BUTTON_COLOR)
+	_tutorial_button.pressed.connect(_on_tutorial_pressed)
+	box.add_child(_tutorial_button)
+	_update_tutorial_button()
 
 	var close_button := Button.new()
 	close_button.name = "CloseButton"
