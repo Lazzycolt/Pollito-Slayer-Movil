@@ -720,6 +720,8 @@ func get_ad_seconds_left(placement: String) -> float:
 func can_watch_ad(placement: String) -> bool:
 	if is_combat_paused() or enemies.is_empty() or get_ad_seconds_left(placement) > 0.0:
 		return false
+	if not AdManager.is_ready():
+		return false  # en el celular, todavía no hay un video cargado (o no hay internet)
 	# El de energía solo sirve si no está llena (si no, el video no daría nada).
 	return placement != "energy" or not energy.is_full()
 
@@ -858,6 +860,8 @@ func _update_ad_button(button: Button, placement: String, ready_text: String) ->
 	var seconds := ceili(get_ad_seconds_left(placement))
 	if seconds > 0:
 		button.text = "Video en %d:%02d" % [floori(seconds / 60.0), seconds % 60]
+	elif not AdManager.is_ready():
+		button.text = "Cargando video..."
 	else:
 		button.text = ready_text
 	button.disabled = not can_watch_ad(placement)
