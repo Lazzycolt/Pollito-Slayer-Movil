@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Pollito Slayer Móvil — One pager</title>
+<style>
+  @page { size: A4; margin: 0; }
+  :root {
+    --orange: #e8780c;
+    --orange-soft: #fdf0e1;
+    --brown: #3a1e0c;
+    --brown-mid: #6b4026;
+    --text: #2b2118;
+    --muted: #7a6a5c;
+    --line: #ead9c6;
+    --grey-box: #f4efe9;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: #fff; }
+  body {
+    width: 210mm; height: 297mm; padding: 11mm 14mm 8mm;
+    font-family: "Segoe UI", "DejaVu Sans", Arial, sans-serif;
+    color: var(--text); font-size: 9.3pt; line-height: 1.36;
+    display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 3px solid var(--orange); padding-bottom: 3mm; margin-bottom: 4mm;
+  }
+  header img { height: 19mm; }
+  .head-left { display: flex; align-items: center; gap: 5mm; }
+  .tagline { font-size: 12pt; color: var(--brown-mid); font-weight: 600; }
+  .meta { text-align: right; color: var(--muted); font-size: 9pt; line-height: 1.5; }
+  h2 {
+    font-size: 11.5pt; letter-spacing: 0.06em; text-transform: uppercase;
+    color: var(--brown); margin: 0 0 2mm; font-weight: 800;
+  }
+  section { margin-bottom: 3mm; }
+  .idea {
+    background: var(--orange-soft); border-left: 4px solid var(--orange);
+    border-radius: 0 6px 6px 0; padding: 2.5mm 4mm; font-size: 9.8pt;
+  }
+  .idea b { color: var(--brown); }
+  .diagram { width: 88%; height: auto; display: block; margin: 0 auto 1mm; }
+  .caption { margin: 0; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 7mm; }
+  ul { margin: 1mm 0 1.5mm; padding-left: 4.5mm; }
+  li { margin-bottom: 1.2mm; }
+  li b { color: var(--brown); }
+  .tag {
+    display: inline-block; font-size: 7.5pt; font-weight: 700; letter-spacing: 0.04em;
+    padding: 0.3mm 1.6mm; border-radius: 3px; margin-left: 1mm; vertical-align: 1px;
+  }
+  .tag.done { background: var(--orange); color: #fff; }
+  .tag.next { background: var(--grey-box); color: var(--muted); border: 1px solid var(--line); }
+  table { width: 100%; border-collapse: collapse; font-size: 9.3pt; }
+  td { padding: 1.4mm 2mm; border-bottom: 1px solid var(--line); vertical-align: top; }
+  td:first-child { font-weight: 700; color: var(--brown); width: 27mm; background: #faf6f1; }
+  .money {
+    border: 2px solid var(--orange); border-radius: 8px; padding: 3mm 4mm;
+    display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 4mm; font-size: 9.4pt;
+  }
+  .money h3 { margin: 0 0 1mm; font-size: 9.8pt; color: var(--orange); }
+  .money p { margin: 0; }
+  footer {
+    margin-top: auto; border-top: 1px solid var(--line); padding-top: 2mm;
+    text-align: center; color: var(--muted); font-size: 8.5pt;
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="head-left">
+      <img src="Arte/Titulo_Movil.png" alt="Pollito Slayer Móvil">
+      <div class="tagline">Clicker incremental 3D<br>para celular</div>
+    </div>
+    <div class="meta">One pager · Dispositivos Móviles — UPSO<br>Fabricio Mejías · Noviembre 2026<br>Versión 1.0</div>
+  </header>
+
+  <section>
+    <h2>La idea</h2>
+    <div class="idea">
+      <b>Sos un pollito con la furia y el poder de un T-rex</b>, y los mamíferos marinos invadieron la playa.
+      Cada toque en la pantalla es un golpe: las sardinas y los jefes (foca, manatí, lobo marino y orca)
+      salen volando de vuelta al mar y sueltan oro. Con el oro mejorás el <b>Gallinero</b> (más daño) y el
+      <b>Ring</b> (más oro). Cuando el tap se vuelve rutina, gastás energía en minijuegos que usan el
+      celular de otra forma, y cuando el avance se frena, hacés prestigio para volver más fuerte.
+    </div>
+  </section>
+
+  <section>
+    <h2>Cómo se juega</h2>
+    <svg class="diagram" viewBox="0 0 720 230" role="img" aria-label="Loop principal y capas extra">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="#9c7f68"/>
+        </marker>
+      </defs>
+      <style>
+        .t { font: 700 13px "Segoe UI", Arial, sans-serif; fill: #3a1e0c; }
+        .s { font: 11px "Segoe UI", Arial, sans-serif; fill: #6b4026; }
+        .lab { font: 11px "Segoe UI", Arial, sans-serif; fill: #7a6a5c; }
+        .main { fill: #fdf0e1; stroke: #e8780c; stroke-width: 1.6; }
+        .side { fill: #f4efe9; stroke: #c9b6a3; stroke-width: 1.2; }
+        .ln { stroke: #9c7f68; stroke-width: 1.3; fill: none; }
+      </style>
+      <text class="lab" x="215" y="14" text-anchor="middle">Loop principal (segundos)</text>
+      <text class="lab" x="610" y="14" text-anchor="middle">Capas extra (minutos a días)</text>
+
+      <rect class="main" x="20" y="28" width="170" height="54" rx="8"/>
+      <text class="t" x="105" y="51" text-anchor="middle">Tocás la pantalla</text>
+      <text class="s" x="105" y="69" text-anchor="middle">el pollito golpea</text>
+
+      <rect class="main" x="250" y="28" width="170" height="54" rx="8"/>
+      <text class="t" x="335" y="51" text-anchor="middle">Sale volando al mar</text>
+      <text class="s" x="335" y="69" text-anchor="middle">y suelta oro</text>
+
+      <rect class="main" x="250" y="150" width="170" height="54" rx="8"/>
+      <text class="t" x="335" y="173" text-anchor="middle">Mejorás</text>
+      <text class="s" x="335" y="191" text-anchor="middle">Gallinero y Ring</text>
+
+      <rect class="main" x="20" y="150" width="170" height="54" rx="8"/>
+      <text class="t" x="105" y="173" text-anchor="middle">Más daño</text>
+      <text class="s" x="105" y="191" text-anchor="middle">avanzás de fase</text>
+
+      <line class="ln" x1="190" y1="55" x2="248" y2="55" marker-end="url(#arrow)"/>
+      <line class="ln" x1="335" y1="82" x2="335" y2="148" marker-end="url(#arrow)"/>
+      <line class="ln" x1="250" y1="177" x2="192" y2="177" marker-end="url(#arrow)"/>
+      <line class="ln" x1="105" y1="150" x2="105" y2="84" marker-end="url(#arrow)"/>
+      <text class="lab" x="220" y="112" text-anchor="middle">se repite</text>
+      <text class="lab" x="220" y="127" text-anchor="middle">10 grupos de sardinas</text>
+      <text class="lab" x="220" y="141" text-anchor="middle">+ jefe con 30 s</text>
+
+      <rect class="side" x="505" y="22" width="205" height="58" rx="8"/>
+      <text class="t" x="607" y="42" text-anchor="middle">Minijuegos</text>
+      <text class="s" x="607" y="58" text-anchor="middle">gastás energía en partidas</text>
+      <text class="s" x="607" y="72" text-anchor="middle">cortas y ganás oro</text>
+
+      <rect class="side" x="505" y="88" width="205" height="58" rx="8"/>
+      <text class="t" x="607" y="108" text-anchor="middle">Videos opcionales</text>
+      <text class="s" x="607" y="124" text-anchor="middle">oro de una fase entera</text>
+      <text class="s" x="607" y="138" text-anchor="middle">o rellenar la energía</text>
+
+      <rect class="side" x="505" y="154" width="205" height="58" rx="8"/>
+      <text class="t" x="607" y="174" text-anchor="middle">Prestigio</text>
+      <text class="s" x="607" y="190" text-anchor="middle">desde la fase 5: reiniciás y</text>
+      <text class="s" x="607" y="204" text-anchor="middle">ganás gemas y mejoras fijas</text>
+
+      <line class="ln" x1="505" y1="51" x2="422" y2="51" marker-end="url(#arrow)"/>
+      <line class="ln" x1="505" y1="117" x2="462" y2="117"/>
+      <line class="ln" x1="462" y1="117" x2="462" y2="62"/>
+      <line class="ln" x1="462" y1="62" x2="422" y2="62" marker-end="url(#arrow)"/>
+      <line class="ln" x1="505" y1="183" x2="422" y2="183" marker-end="url(#arrow)"/>
+    </svg>
+    <p class="caption">El loop principal dura segundos: tocás, ganás oro, mejorás y avanzás. La vida de los enemigos
+    crece más rápido que el oro, así que aparecen "muros": ahí entran los minijuegos, los videos y el prestigio,
+    que hace que cada partida nueva arranque más fuerte.</p>
+  </section>
+
+  <section>
+    <h2>Monetización</h2>
+    <div class="money">
+      <div>
+        <h3>Videos con recompensa</h3>
+        <p>Con AdMob: un video da el oro de una fase entera de sardinas, y otro rellena la energía.
+        Cada uno tiene su propio cooldown de 5 minutos.</p>
+      </div>
+      <div>
+        <h3>Siempre opcionales</h3>
+        <p>Solo se ven cuando el jugador toca el botón: nunca aparecen solos ni cortan la partida.
+        Se puede avanzar sin ver ninguno; solo aceleran el progreso.</p>
+      </div>
+      <div>
+        <h3>Sin compras</h3>
+        <p>No hay compras con dinero real ni gemas pagas: las gemas se ganan solo con el prestigio.
+        En desarrollo se usan los anuncios de prueba de Google.</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="cols">
+    <section>
+      <h2>Minijuegos</h2>
+      <p style="margin:0">Partidas de menos de un minuto que cuestan 1 de energía (máximo 5, +1 cada 20 minutos,
+      también con el juego cerrado). Cada una usa el celular de una forma distinta.</p>
+      <ul>
+        <li><b>Combo de swipes</b><span class="tag done">EN EL JUEGO</span><br>Aparece una secuencia de flechas y la
+        repetís deslizando el dedo para que el pollito le pegue a la bolsa. Cada ronda los combos son más largos y hay
+        menos tiempo.</li>
+        <li><b>Más minijuegos</b><span class="tag next">A FUTURO</span><br>Arena con tilt (inclinar el celular para moverse),
+        cofre de casillas tapadas y ruleta de premios.</li>
+      </ul>
+    </section>
+    <section>
+      <h2>Ficha rápida</h2>
+      <table>
+        <tr><td>Género</td><td>Incremental / clicker con minijuegos</td></tr>
+        <tr><td>Motor</td><td>Godot 4.7, 3D (GL Compatibility)</td></tr>
+        <tr><td>Plataforma</td><td>Android, en vertical</td></tr>
+        <tr><td>Controles</td><td>Tap y swipe, con vibración en cada golpe</td></tr>
+        <tr><td>Público</td><td>Jugadores casuales, sesiones de 1 a 5 minutos</td></tr>
+        <tr><td>Referencias</td><td>Tap Titans 2, Fruit Ninja, Helldivers 2 y Mario Party</td></tr>
+        <tr><td>Versión 1.0</td><td>4 jefes, Gallinero y Ring, energía, combo de swipes, prestigio, videos, guardado y pausa</td></tr>
+      </table>
+    </section>
+  </div>
+
+  <footer>Pollito Slayer Móvil — One pager</footer>
+</body>
+</html>
