@@ -155,12 +155,6 @@ const MAIN_MENU_SCENE := "res://Escenas/MainMenu.tscn"
 @onready var enemy_spawn: Node3D = $Showcase
 @onready var pollito: Node3D = $Pollito
 @onready var hud: Hud = $HUD
-@onready var gold_label: Label = %GoldLabel
-@onready var stage_label: Label = %StageLabel
-@onready var health_bar: ProgressBar = %HealthBar
-@onready var health_label: Label = %HealthLabel
-@onready var timer_label: Label = %TimerLabel
-@onready var energy_label: Label = %EnergyLabel
 @onready var pause_button: Button = %PauseButton
 @onready var ad_bar: Control = %AdBar
 @onready var gold_ad_button: Button = %GoldAdButton
@@ -822,16 +816,13 @@ func _load_game() -> void:
 # ---------------------------------------------------------------- interfaz
 
 func _update_hud() -> void:
-	gold_label.text = "Oro: %s" % format_number(gold)
-
-	if is_boss_fight():
-		stage_label.text = "Fase %d  -  JEFE: %s" % [stage, BOSS_NAMES[_boss_index()]]
-	else:
-		stage_label.text = "Fase %d  -  Sardinas x%d  (%d/%d)" % [stage, wave_size, fight, sardines_per_stage]
-
-	health_bar.max_value = enemy_max_health
-	health_bar.value = enemy_health
-	health_label.text = "%s / %s" % [format_number(ceilf(enemy_health)), format_number(enemy_max_health)]
+	hud.set_gold(format_number(gold))
+	hud.set_gems("Gemas %d" % prestige.gems)
+	hud.set_stage(stage, fight, sardines_per_stage)
+	var enemy_name := "Jefe: %s" % BOSS_NAMES[_boss_index()] if is_boss_fight() \
+		else "Sardinas x%d" % wave_size
+	hud.set_enemy(enemy_name, enemy_health, enemy_max_health,
+		"%s / %s" % [format_number(ceilf(enemy_health)), format_number(enemy_max_health)])
 
 	var cost := get_upgrade_cost()
 	hud.set_building("coop", "Gallinero  nv %d" % damage_level,
@@ -850,13 +841,12 @@ func _update_hud() -> void:
 	else:
 		hud.set_tab_state("minigames", "Minijuegos\nTras el jefe", true,
 			"Vencé al primer jefe para desbloquear los minijuegos. Dan oro a cambio de energía.")
-	# Prestigio: gemas que se tienen y, si ya se puede, cuántas se ganarían.
-	# (Hasta que las gemas pasen a la barra de arriba, en la parte 3 del HUD nuevo.)
+	# Prestigio: si ya se puede hacer, cuántas gemas se ganarían (las que se tienen están arriba).
 	if is_prestige_unlocked():
-		var prestige_text := "Prestigio\n%d gema%s" % [prestige.gems, "" if prestige.gems == 1 else "s"]
+		var prestige_text := "Prestigio"
 		var gems_on_prestige := prestige.get_gems_for_stage(stage)
 		if gems_on_prestige > 0:
-			prestige_text += " (+%d)" % gems_on_prestige
+			prestige_text += "\n+%d gema%s" % [gems_on_prestige, "" if gems_on_prestige == 1 else "s"]
 		hud.set_tab_state("prestige", prestige_text, false)
 	else:
 		hud.set_tab_state("prestige", "Prestigio\nFase %d" % prestige.min_stage, true,
@@ -870,11 +860,11 @@ func _update_hud() -> void:
 func _update_energy_ui() -> void:
 	var text := "Energía %d/%d" % [energy.current, energy.max_energy]
 	if energy.is_full():
-		text += "  (llena)"
+		text += " (llena)"
 	else:
 		var seconds := ceili(energy.seconds_to_next())
-		text += "  -  +1 en %d:%02d" % [floori(seconds / 60.0), seconds % 60]
-	energy_label.text = text
+		text += " · +1 en %d:%02d" % [floori(seconds / 60.0), seconds % 60]
+	hud.set_energy(text)
 	hud.set_minigame("Cuesta %d de energía, da oro" % minigame_energy_cost, can_start_minigame())
 	_update_ad_button(gold_ad_button, "gold", "Video: +%s oro" % format_number(get_ad_gold_reward()))
 	_update_ad_button(energy_ad_button, "energy", "Video: llenar energía")
@@ -894,10 +884,7 @@ func _update_ad_button(button: Button, placement: String, ready_text: String) ->
 
 ## El temporizador solo se ve en la pelea del jefe; se pone rojo cuando queda poco.
 func _update_timer_label() -> void:
-	timer_label.visible = is_boss_fight()
-	timer_label.text = "Tiempo: %.1f s" % boss_time_left
-	var color := Color(1.0, 0.35, 0.3) if boss_time_left <= boss_time_warning else Color(1, 1, 1)
-	timer_label.add_theme_color_override("font_color", color)
+	hud.set_boss_timer(is_boss_fight(), boss_time_left, boss_time_left <= boss_time_warning)
 
 
 ## True si la posición de pantalla cae sobre un botón (para no golpear al tocarlo).

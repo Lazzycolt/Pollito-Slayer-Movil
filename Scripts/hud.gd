@@ -3,6 +3,10 @@ extends CanvasLayer
 ## HUD del combate: barra de pestañas abajo (Mejoras, Minijuegos, Prestigio) y el panel
 ## que se abre arriba de ella (variante B de la maqueta, decidido en NOTAS el 19/11).
 ##
+## Arriba: la fase con puntitos de progreso (una por pelea y un cuadrado para el jefe), el
+## oro, las gemas, la energía, el enemigo con su barra de vida y el temporizador del jefe.
+## principal.gd le pasa los datos con set_gold(), set_stage(), set_enemy(), etc.
+##
 ## Tocar una pestaña abre su panel; tocar la pestaña que ya está abierta cierra el panel
 ## (queda solo la barra y se ve más la pelea). La pestaña Prestigio no tiene panel: abre el
 ## menú de prestigio de siempre (no entra en el panel, tiene 5 mejoras).
@@ -12,8 +16,8 @@ extends CanvasLayer
 ##
 ## Como PrestigeMenu, el HUD no compra nada: avisa con señales y principal.gd decide.
 ## principal.gd le pasa los textos con set_building(), set_minigame() y set_tab_state().
-## La barra de arriba (oro, vida, fase), los videos y la pausa todavía son nodos de
-## Principal.tscn; se pasan acá en las partes siguientes.
+## Los videos y la pausa todavía son nodos de Principal.tscn; se pasan acá en las partes
+## siguientes. La barra de arriba deja libre la esquina de la pausa (PAUSE_BUTTON_SPACE).
 ##
 ## El panel tiene un alto máximo para no tapar al pollito ni a los enemigos: en la
 ## resolución base (720 x 1280) la pelea ocupa más o menos de y = 590 a y = 800.
@@ -45,6 +49,28 @@ const COLOR_TEAL := Color("2bb3b1")
 const COLOR_SAND := Color("f6e7c8")
 const COLOR_DISABLED := Color("b8afa4")
 const COLOR_WHITE := Color(1, 1, 1)
+const COLOR_YELLOW := Color("ffc93c")
+const COLOR_RED := Color("e5484d")
+const COLOR_HEALTH_BG := Color("5a2b2b")
+
+## Ancho que la primera fila de arriba deja libre a la derecha para el botón de pausa.
+const PAUSE_BUTTON_SPACE := 150.0
+## Puntitos de progreso de la fase: tamaño de una pelea y del jefe (el último, cuadrado).
+const DOT_SIZE := 16.0
+const BOSS_DOT_SIZE := 24.0
+
+var _stage_label: Label
+var _dots_box: HBoxContainer
+var _gold_label: Label
+var _gems_label: Label
+var _energy_label: Label
+var _enemy_label: Label
+var _health_label: Label
+var _health_bar: ProgressBar
+var _timer_panel: PanelContainer
+var _timer_label: Label
+## Si el temporizador está en rojo (para no rehacer los estilos todos los frames).
+var _timer_warning := false
 
 ## Pestaña abierta ("" = panel cerrado). Arranca en Mejoras para que se vean los edificios.
 var _open_tab := TAB_UPGRADES
@@ -66,11 +92,60 @@ var _locked_message: Label
 
 
 func _ready() -> void:
+	_build_top_area()
 	_build_bottom_area()
 	_show_tab(_open_tab)
+	_set_timer_warning(false)
 
 
 # ---------------------------------------------------------------- datos (los pone principal.gd)
+
+func set_gold(text: String) -> void:
+	_gold_label.text = text
+
+
+func set_gems(text: String) -> void:
+	_gems_label.text = text
+
+
+func set_energy(text: String) -> void:
+	_energy_label.text = text
+
+
+## Fase y puntitos de progreso: "fight" va de 1 a fights_per_stage (sardinas) y
+## fights_per_stage + 1 es el jefe. Las peleas pasadas se pintan oscuras y la actual naranja
+## (roja si es el jefe).
+func set_stage(stage: int, fight: int, fights_per_stage: int) -> void:
+	_stage_label.text = "Fase %d" % stage
+	var dot_count := fights_per_stage + 1
+	if _dots_box.get_child_count() != dot_count:
+		_build_dots(dot_count)
+	for i in dot_count:
+		var is_boss := i == dot_count - 1
+		var color := COLOR_WHITE
+		if i < fight - 1:
+			color = COLOR_DARK
+		elif i == fight - 1:
+			color = COLOR_RED if is_boss else COLOR_ORANGE
+		var box := _make_box(color, 4 if is_boss else int(DOT_SIZE / 2.0), 0, true)
+		box.set_border_width_all(2)
+		_dots_box.get_child(i).add_theme_stylebox_override("panel", box)
+
+
+## Nombre del enemigo de turno y su vida.
+func set_enemy(enemy_name: String, health: float, max_health: float, health_text: String) -> void:
+	_enemy_label.text = enemy_name
+	_health_bar.max_value = max_health
+	_health_bar.value = health
+	_health_label.text = health_text
+
+
+## Temporizador del jefe (solo se ve en su pelea). "warning" lo pone en rojo.
+func set_boss_timer(shown: bool, seconds_left: float, warning: bool) -> void:
+	_timer_panel.visible = shown
+	_timer_label.text = str(ceili(seconds_left))
+	if warning != _timer_warning:
+		_set_timer_warning(warning)
 
 ## Actualiza la fila de un edificio. "can_buy" apaga el botón si no alcanza el oro.
 func set_building(building: String, title: String, detail: String, cost_text: String,
@@ -151,7 +226,139 @@ func _show_tab(tab: String) -> void:
 		_style_button(_tab_buttons[button_tab], color, font_color, 16)
 
 
+func _set_timer_warning(warning: bool) -> void:
+	_timer_warning = warning
+	var box := _make_box(COLOR_RED if warning else COLOR_WHITE, 28, 0, true)
+	_timer_panel.add_theme_stylebox_override("panel", box)
+	_timer_label.add_theme_color_override("font_color", COLOR_WHITE if warning else COLOR_DARK)
+
+
 # ---------------------------------------------------------------- armado de la interfaz
+
+func _build_top_area() -> void:
+	var top := VBoxContainer.new()
+	top.name = "TopArea"
+	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top.offset_left = 16.0
+	top.offset_top = 16.0
+	top.offset_right = -16.0
+	top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	top.add_theme_constant_override("separation", 8)
+	add_child(top)
+
+	# Fila 1: fase con los puntitos a la izquierda, oro a la derecha y lugar para la pausa.
+	var first_row := _make_row(top, 12)
+	first_row.custom_minimum_size.y = 76.0
+	var stage_box := VBoxContainer.new()
+	stage_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	stage_box.alignment = BoxContainer.ALIGNMENT_CENTER
+	stage_box.add_theme_constant_override("separation", 4)
+	first_row.add_child(stage_box)
+	_stage_label = _make_outlined_label("Fase 1", 28, COLOR_WHITE)
+	stage_box.add_child(_stage_label)
+	_dots_box = HBoxContainer.new()
+	_dots_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_dots_box.alignment = BoxContainer.ALIGNMENT_BEGIN
+	_dots_box.add_theme_constant_override("separation", 4)
+	stage_box.add_child(_dots_box)
+
+	var spacer := Control.new()
+	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	first_row.add_child(spacer)
+
+	# Moneda: por ahora un círculo amarillo (hasta que haya íconos).
+	var coin := Panel.new()
+	coin.custom_minimum_size = Vector2(36, 36)
+	coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	coin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	coin.add_theme_stylebox_override("panel", _make_box(COLOR_YELLOW, 18, 0, true))
+	first_row.add_child(coin)
+	_gold_label = _make_outlined_label("0", 46, COLOR_YELLOW)
+	first_row.add_child(_gold_label)
+
+	var pause_space := Control.new()
+	pause_space.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pause_space.custom_minimum_size.x = PAUSE_BUTTON_SPACE - 12.0
+	first_row.add_child(pause_space)
+
+	# Fila 2: gemas y energía.
+	var resources := _make_row(top, 10)
+	_gems_label = _add_pill(resources)
+	_energy_label = _add_pill(resources)
+
+	# Fila 3: nombre del enemigo y su vida.
+	var enemy_row := _make_row(top, 8)
+	_enemy_label = _make_outlined_label("", 26, COLOR_WHITE)
+	_enemy_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	enemy_row.add_child(_enemy_label)
+	_health_label = _make_outlined_label("", 24, COLOR_WHITE)
+	enemy_row.add_child(_health_label)
+
+	# Fila 4: barra de vida y, en la pelea del jefe, el temporizador redondo al lado.
+	var health_row := _make_row(top, 10)
+	health_row.custom_minimum_size.y = 56.0
+	_health_bar = ProgressBar.new()
+	_health_bar.show_percentage = false
+	_health_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_health_bar.custom_minimum_size.y = 36.0
+	_health_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_health_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_health_bar.add_theme_stylebox_override("background", _make_box(COLOR_HEALTH_BG, 18, 0, true))
+	var fill := _make_box(COLOR_RED, 18, 0)
+	fill.set_border_width_all(3)
+	fill.border_color = Color(0, 0, 0, 0)  # mismo margen que el fondo, para que no lo tape
+	_health_bar.add_theme_stylebox_override("fill", fill)
+	health_row.add_child(_health_bar)
+
+	_timer_panel = PanelContainer.new()
+	_timer_panel.custom_minimum_size = Vector2(56, 56)
+	_timer_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	health_row.add_child(_timer_panel)
+	_timer_label = _make_label("30", 26)
+	_timer_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_timer_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_timer_panel.add_child(_timer_label)
+	_timer_panel.visible = false
+
+
+func _make_row(parent: Control, separation: int) -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_theme_constant_override("separation", separation)
+	parent.add_child(row)
+	return row
+
+
+## Cajita oscura con texto blanco (gemas, energía). Devuelve el Label para cambiarle el texto.
+func _add_pill(parent: Control) -> Label:
+	var pill := PanelContainer.new()
+	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var box := _make_box(Color(COLOR_DARK, 0.85), 20, 0)
+	box.content_margin_left = 14
+	box.content_margin_right = 14
+	box.content_margin_top = 4
+	box.content_margin_bottom = 4
+	pill.add_theme_stylebox_override("panel", box)
+	parent.add_child(pill)
+	var label := _make_label("", 22)
+	label.add_theme_color_override("font_color", COLOR_WHITE)
+	pill.add_child(label)
+	return label
+
+
+func _build_dots(count: int) -> void:
+	for child in _dots_box.get_children():
+		child.queue_free()
+		_dots_box.remove_child(child)
+	for i in count:
+		var dot := Panel.new()
+		var size := BOSS_DOT_SIZE if i == count - 1 else DOT_SIZE
+		dot.custom_minimum_size = Vector2(size, size)
+		dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_dots_box.add_child(dot)
+
 
 func _build_bottom_area() -> void:
 	# Barra de pestañas, pegada abajo de todo.
@@ -284,6 +491,15 @@ func _make_label(text: String, font_size: int) -> Label:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", COLOR_DARK)
+	return label
+
+
+## Texto con borde oscuro, para que se lea sobre el cielo y la arena.
+func _make_outlined_label(text: String, font_size: int, color: Color) -> Label:
+	var label := _make_label(text, font_size)
+	label.add_theme_color_override("font_color", color)
+	label.add_theme_color_override("font_outline_color", COLOR_DARK)
+	label.add_theme_constant_override("outline_size", 10)
 	return label
 
 

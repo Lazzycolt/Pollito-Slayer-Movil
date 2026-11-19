@@ -39,20 +39,6 @@ height = 0.15
 albedo_color = Color(0.45, 0.33, 0.24, 1)
 roughness = 0.9
 
-[sub_resource type="StyleBoxFlat" id="HealthBar_bg"]
-bg_color = Color(0.1, 0.08, 0.08, 0.75)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
-
-[sub_resource type="StyleBoxFlat" id="HealthBar_fill"]
-bg_color = Color(0.86, 0.2, 0.18, 1)
-corner_radius_top_left = 10
-corner_radius_top_right = 10
-corner_radius_bottom_right = 10
-corner_radius_bottom_left = 10
-
 [node name="Main" type="Node3D" unique_id=585320742]
 script = ExtResource("5_main")
 sardine_base_health = 8.0
@@ -100,83 +86,6 @@ transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 2.7)
 
 [node name="HUD" type="CanvasLayer" parent="." unique_id=943936575]
 script = ExtResource("6_hud")
-
-[node name="TopBar" type="VBoxContainer" parent="HUD" unique_id=1475076555]
-anchors_preset = 10
-anchor_right = 1.0
-offset_left = 16.0
-offset_top = 16.0
-offset_right = -16.0
-offset_bottom = 200.0
-grow_horizontal = 2
-mouse_filter = 2
-theme_override_constants/separation = 6
-
-[node name="GoldLabel" type="Label" parent="HUD/TopBar" unique_id=1219676820]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 0.85, 0.2, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.7)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 34
-text = "Oro: 0"
-
-[node name="EnergyLabel" type="Label" parent="HUD/TopBar" unique_id=1840352917]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.55, 0.85, 1, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.7)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 24
-text = "Energía 5/5"
-
-[node name="StageLabel" type="Label" parent="HUD/TopBar" unique_id=882304172]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.7)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 26
-text = "Fase 1  -  Sardina 1/10"
-horizontal_alignment = 1
-
-[node name="HealthBar" type="ProgressBar" parent="HUD/TopBar" unique_id=1374186778]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 40)
-layout_mode = 2
-mouse_filter = 2
-theme_override_styles/background = SubResource("HealthBar_bg")
-theme_override_styles/fill = SubResource("HealthBar_fill")
-max_value = 10.0
-value = 10.0
-show_percentage = false
-
-[node name="HealthLabel" type="Label" parent="HUD/TopBar/HealthBar" unique_id=440185099]
-unique_name_in_owner = true
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-grow_horizontal = 2
-grow_vertical = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
-theme_override_constants/outline_size = 6
-theme_override_font_sizes/font_size = 22
-text = "10 / 10"
-horizontal_alignment = 1
-vertical_alignment = 1
-
-[node name="TimerLabel" type="Label" parent="HUD/TopBar" unique_id=231089835]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_colors/font_color = Color(1, 1, 1, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.7)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 30
-text = "Tiempo: 30.0 s"
-horizontal_alignment = 1
 
 [node name="PauseButton" type="Button" parent="HUD" unique_id=1647203385]
 unique_name_in_owner = true
