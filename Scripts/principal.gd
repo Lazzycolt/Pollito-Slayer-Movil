@@ -16,9 +16,10 @@ extends Node3D
 ## Los sonidos y la música se piden al Autoload AudioManager (Scripts/audio_manager.gd):
 ## tema "battle" con las sardinas y "boss" con el jefe.
 ##
-## Mejoras (botones de abajo): Gallinero = más daño por tap, Ring = más oro por enemigo.
+## Mejoras (pestaña Mejoras del HUD, Scripts/hud.gd): Gallinero = más daño por tap,
+## Ring = más oro por enemigo. El HUD solo avisa con señales; acá se cobra y se sube de nivel.
 ## Energía (Scripts/energy.gd): se gasta para jugar minijuegos y se recarga sola con el tiempo,
-## también con el juego cerrado. El botón "Combo de swipes" abre el minijuego
+## también con el juego cerrado. La pestaña Minijuegos abre el combo de swipes
 ## (Scripts/swipe_minigame.gd); mientras se juega, el combate queda en pausa.
 ## La partida se guarda sola (SaveGame, Scripts/save_game.gd) al terminar cada grupo, al
 ## comprar una mejora, al usar o ganar algo en un minijuego y al salir o minimizar la app;
@@ -153,18 +154,13 @@ const MAIN_MENU_SCENE := "res://Escenas/MainMenu.tscn"
 @onready var camera: Camera3D = $Camera
 @onready var enemy_spawn: Node3D = $Showcase
 @onready var pollito: Node3D = $Pollito
-@onready var hud: CanvasLayer = $HUD
+@onready var hud: Hud = $HUD
 @onready var gold_label: Label = %GoldLabel
 @onready var stage_label: Label = %StageLabel
 @onready var health_bar: ProgressBar = %HealthBar
 @onready var health_label: Label = %HealthLabel
-@onready var upgrade_bar: Control = %UpgradeBar
-@onready var upgrade_button: Button = %UpgradeButton
-@onready var ring_button: Button = %RingButton
 @onready var timer_label: Label = %TimerLabel
 @onready var energy_label: Label = %EnergyLabel
-@onready var minigame_button: Button = %MinigameButton
-@onready var prestige_button: Button = %PrestigeButton
 @onready var pause_button: Button = %PauseButton
 @onready var ad_bar: Control = %AdBar
 @onready var gold_ad_button: Button = %GoldAdButton
@@ -212,10 +208,9 @@ var _last_tick_second := -1
 
 
 func _ready() -> void:
-	upgrade_button.pressed.connect(_on_upgrade_pressed)
-	ring_button.pressed.connect(_on_ring_pressed)
-	minigame_button.pressed.connect(_on_minigame_pressed)
-	prestige_button.pressed.connect(_on_prestige_button_pressed)
+	hud.building_buy_requested.connect(_on_building_buy_requested)
+	hud.minigame_requested.connect(_on_minigame_pressed)
+	hud.prestige_requested.connect(_on_prestige_button_pressed)
 	pause_button.pressed.connect(_on_pause_pressed)
 	gold_ad_button.pressed.connect(_on_gold_ad_pressed)
 	energy_ad_button.pressed.connect(_on_energy_ad_pressed)
@@ -509,6 +504,14 @@ func get_upgrade_cost() -> float:
 
 
 # ---------------------------------------------------------------- mejora
+
+## El HUD avisa qué edificio se quiere comprar ("coop" = gallinero, "ring" = ring).
+func _on_building_buy_requested(building: String) -> void:
+	if building == "coop":
+		_on_upgrade_pressed()
+	elif building == "ring":
+		_on_ring_pressed()
+
 
 func _on_upgrade_pressed() -> void:
 	var cost := get_upgrade_cost()
@@ -819,22 +822,23 @@ func _update_hud() -> void:
 	health_label.text = "%s / %s" % [format_number(ceilf(enemy_health)), format_number(enemy_max_health)]
 
 	var cost := get_upgrade_cost()
-	upgrade_button.text = "Gallinero  nv %d\nDaño %s > %s\n%s oro" % [
-		damage_level, format_number(get_damage()),
-		format_number(get_damage(damage_level + 1)), format_number(cost)]
-	upgrade_button.disabled = gold < cost
+	hud.set_building("coop", "Gallinero  nv %d" % damage_level,
+		"Daño %s > %s" % [format_number(get_damage()), format_number(get_damage(damage_level + 1))],
+		"%s oro" % format_number(cost), gold >= cost)
 
 	var ring_cost := get_ring_cost()
-	ring_button.text = "Ring  nv %d\nOro +%d%% > +%d%%\n%s oro" % [
-		ring_level, roundi((get_ring_multiplier() - 1.0) * 100.0),
-		roundi((get_ring_multiplier(ring_level + 1) - 1.0) * 100.0), format_number(ring_cost)]
-	ring_button.disabled = gold < ring_cost
+	hud.set_building("ring", "Ring  nv %d" % ring_level,
+		"Oro +%d%% > +%d%%" % [roundi((get_ring_multiplier() - 1.0) * 100.0),
+			roundi((get_ring_multiplier(ring_level + 1) - 1.0) * 100.0)],
+		"%s oro" % format_number(ring_cost), gold >= ring_cost)
 
-	# Botón de prestigio: gemas que se tienen y, si ya se puede, cuántas se ganarían.
+	# Pestaña de prestigio: gemas que se tienen y, si ya se puede, cuántas se ganarían.
+	# (Hasta que las gemas pasen a la barra de arriba, en la parte 3 del HUD nuevo.)
+	var prestige_text := "Prestigio\n%d gema%s" % [prestige.gems, "" if prestige.gems == 1 else "s"]
 	var gems_on_prestige := prestige.get_gems_for_stage(stage)
-	prestige_button.text = "Prestigio\nGemas %d" % prestige.gems
 	if gems_on_prestige > 0:
-		prestige_button.text += "  (+%d)" % gems_on_prestige
+		prestige_text += " (+%d)" % gems_on_prestige
+	hud.set_prestige_text(prestige_text)
 	_update_timer_label()
 	_update_energy_ui()
 
@@ -849,8 +853,7 @@ func _update_energy_ui() -> void:
 		var seconds := ceili(energy.seconds_to_next())
 		text += "  -  +1 en %d:%02d" % [floori(seconds / 60.0), seconds % 60]
 	energy_label.text = text
-	minigame_button.text = "Combo de swipes\n%d de energía" % minigame_energy_cost
-	minigame_button.disabled = not can_start_minigame()
+	hud.set_minigame("Cuesta %d de energía, da oro" % minigame_energy_cost, can_start_minigame())
 	_update_ad_button(gold_ad_button, "gold", "Video: +%s oro" % format_number(get_ad_gold_reward()))
 	_update_ad_button(energy_ad_button, "energy", "Video: llenar energía")
 
@@ -877,9 +880,7 @@ func _update_timer_label() -> void:
 
 ## True si la posición de pantalla cae sobre un botón (para no golpear al tocarlo).
 func _is_over_ui(screen_position: Vector2) -> bool:
-	return upgrade_bar.get_global_rect().has_point(screen_position) \
-		or minigame_button.get_global_rect().has_point(screen_position) \
-		or prestige_button.get_global_rect().has_point(screen_position) \
+	return hud.is_over_ui(screen_position) \
 		or pause_button.get_global_rect().has_point(screen_position) \
 		or ad_bar.get_global_rect().has_point(screen_position)
 

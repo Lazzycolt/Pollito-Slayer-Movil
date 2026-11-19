@@ -4,6 +4,7 @@
 [ext_resource type="Script" uid="uid://b6np6lmny4ku0" path="res://Scripts/rotar.gd" id="3_rotate"]
 [ext_resource type="PackedScene" path="res://Escenas/Personajes/Pollito.tscn" id="4_pollito"]
 [ext_resource type="Script" uid="uid://d0q86s24ehwb5" path="res://Scripts/principal.gd" id="5_main"]
+[ext_resource type="Script" path="res://Scripts/hud.gd" id="6_hud"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.32, 0.56, 0.86, 1)
@@ -98,6 +99,7 @@ speed_degrees = 0.0
 transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 2.7)
 
 [node name="HUD" type="CanvasLayer" parent="." unique_id=943936575]
+script = ExtResource("6_hud")
 
 [node name="TopBar" type="VBoxContainer" parent="HUD" unique_id=1475076555]
 anchors_preset = 10
@@ -175,67 +177,6 @@ theme_override_constants/outline_size = 8
 theme_override_font_sizes/font_size = 30
 text = "Tiempo: 30.0 s"
 horizontal_alignment = 1
-
-[node name="UpgradeBar" type="HBoxContainer" parent="HUD" unique_id=1572686938]
-unique_name_in_owner = true
-anchors_preset = 12
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = 16.0
-offset_top = -146.0
-offset_right = -16.0
-offset_bottom = -16.0
-grow_horizontal = 2
-grow_vertical = 0
-theme_override_constants/separation = 12
-
-[node name="UpgradeButton" type="Button" parent="HUD/UpgradeBar" unique_id=1220679961]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-focus_mode = 0
-theme_override_font_sizes/font_size = 24
-text = "Gallinero  nv 0"
-
-[node name="RingButton" type="Button" parent="HUD/UpgradeBar" unique_id=160544854]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-focus_mode = 0
-theme_override_font_sizes/font_size = 24
-text = "Ring  nv 0"
-
-[node name="MinigameButton" type="Button" parent="HUD" unique_id=736281945]
-unique_name_in_owner = true
-anchors_preset = 3
-anchor_left = 1.0
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -296.0
-offset_top = -250.0
-offset_right = -16.0
-offset_bottom = -162.0
-grow_horizontal = 0
-grow_vertical = 0
-focus_mode = 0
-theme_override_font_sizes/font_size = 24
-text = "Combo de swipes"
-
-[node name="PrestigeButton" type="Button" parent="HUD" unique_id=1938475016]
-unique_name_in_owner = true
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_left = 16.0
-offset_top = -250.0
-offset_right = 296.0
-offset_bottom = -162.0
-grow_vertical = 0
-focus_mode = 0
-theme_override_font_sizes/font_size = 24
-text = "Prestigio"
 
 [node name="PauseButton" type="Button" parent="HUD" unique_id=1647203385]
 unique_name_in_owner = true
