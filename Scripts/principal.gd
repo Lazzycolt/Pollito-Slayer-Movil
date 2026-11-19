@@ -900,8 +900,9 @@ func _show_damage_number(damage: float, target: Node3D, is_crit: bool = false) -
 
 
 ## Vibración corta (solo hace algo en el celular; en la PC se ignora).
+## No vibra si el jugador la apagó en Opciones.
 func _vibrate(milliseconds: int) -> void:
-	if milliseconds > 0:
+	if milliseconds > 0 and Settings.is_vibration_enabled():
 		Input.vibrate_handheld(milliseconds)
 
 

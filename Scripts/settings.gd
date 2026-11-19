@@ -1,7 +1,7 @@
 class_name Settings
 extends RefCounted
-## Opciones del jugador (volumen de la música y de los efectos), guardadas en
-## user://settings.json.
+## Opciones del jugador (volumen de la música y de los efectos, y si vibra el celular),
+## guardadas en user://settings.json.
 ##
 ## Van en un archivo aparte de la partida (save.json) a propósito: así borrar la partida
 ## o hacer prestigio no cambia el volumen que eligió el jugador.
@@ -14,6 +14,8 @@ extends RefCounted
 ## El archivo se lee una sola vez (la primera vez que se pide un valor) y queda en memoria.
 
 const PATH := "user://settings.json"
+## Clave de la opción de vibración (true = vibra, que es lo que viene por defecto).
+const VIBRATION_KEY := "vibration"
 
 ## Valores en memoria. Vacío hasta la primera lectura.
 static var _data := {}
@@ -30,6 +32,17 @@ static func get_value(key: String, default: Variant) -> Variant:
 static func set_value(key: String, value: Variant) -> void:
 	_ensure_loaded()
 	_data[key] = value
+
+
+## True si el jugador quiere que el celular vibre (golpes, enemigos que salen volando,
+## swipes). Lo consultan principal.gd y swipe_minigame.gd antes de vibrar.
+static func is_vibration_enabled() -> bool:
+	return bool(get_value(VIBRATION_KEY, true))
+
+
+## Activa o desactiva la vibración (en memoria; se escribe al disco con save()).
+static func set_vibration_enabled(enabled: bool) -> void:
+	set_value(VIBRATION_KEY, enabled)
 
 
 ## Escribe las opciones al disco. Devuelve true si salió bien.

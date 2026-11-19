@@ -622,6 +622,7 @@ func _make_box(color: Color) -> StyleBoxFlat:
 	return box
 
 
+## No vibra si el jugador la apagó en Opciones.
 func _vibrate(milliseconds: int) -> void:
-	if milliseconds > 0:
+	if milliseconds > 0 and Settings.is_vibration_enabled():
 		Input.vibrate_handheld(milliseconds)
