@@ -1021,8 +1021,9 @@ func _show_damage_number(damage: float, target: Node3D, is_crit: bool = false) -
 
 
 ## Vibración corta (solo hace algo en el celular; en la PC se ignora).
+## No vibra si el jugador la apagó en Opciones.
 func _vibrate(milliseconds: int) -> void:
-	if milliseconds > 0:
+	if milliseconds > 0 and Settings.is_vibration_enabled():
 		Input.vibrate_handheld(milliseconds)
 
 
@@ -1056,16 +1057,36 @@ func _show_popup(text: String, color: Color, center: Vector2, font_size: int = 4
 
 
 ## Abrevia números grandes: 950 -> "950", 1500 -> "1.5K", 2300000 -> "2.3M".
+## Después de K, M, B y T siguen las letras dobles, como en los incrementales:
+## aa (10^15), ab (10^18)... az, ba, bb... Cada sufijo nuevo es × 1000.
+## El float de Godot llega hasta 1,797 × 10^308, que con esta notación es "179.8dt"
+## (más que eso es infinito y se muestra "∞").
 ## Debajo de 10 muestra un decimal (el daño empieza en 1 y sube de a 12 %).
 static func format_number(value: float) -> String:
+	if is_inf(value) or is_nan(value):
+		return "∞"
 	if value < 10.0:
 		var text := "%.1f" % value
 		return text.trim_suffix(".0")
 	if value < 1000.0:
 		return str(int(value))
-	var suffixes := ["K", "M", "B", "T"]
-	var index := -1
-	while value >= 1000.0 and index < suffixes.size() - 1:
-		value /= 1000.0
-		index += 1
-	return "%.1f%s" % [value, suffixes[index]]
+	# "tier" = cuántas veces entra 1000 en el número (1 = miles, 2 = millones...).
+	var tier := floori(log(value) / log(1000.0))
+	var mantissa := value / pow(1000.0, tier)
+	# Por el redondeo a un decimal, 999.960 daría "1000.0K": en ese caso se pasa al sufijo
+	# siguiente ("1.0M"). También corrige los casos en que log() da un pelito de menos.
+	if mantissa >= 999.95:
+		tier += 1
+		mantissa /= 1000.0
+	return "%.1f%s" % [mantissa, _number_suffix(tier)]
+
+
+## Sufijo de cada "tier": 1 = K, 2 = M, 3 = B, 4 = T, 5 = aa, 6 = ab... 30 = az, 31 = ba...
+static func _number_suffix(tier: int) -> String:
+	const SHORT_SUFFIXES := ["", "K", "M", "B", "T"]
+	if tier < SHORT_SUFFIXES.size():
+		return SHORT_SUFFIXES[tier]
+	var index := tier - SHORT_SUFFIXES.size()  # 0 = aa, 1 = ab...
+	var first := String.chr("a".unicode_at(0) + floori(index / 26.0))
+	var second := String.chr("a".unicode_at(0) + index % 26)
+	return first + second

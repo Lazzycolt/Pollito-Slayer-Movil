@@ -1,6 +1,7 @@
 class_name OptionsMenu
 extends CanvasLayer
-## Menú de opciones: dos barras para el volumen de la música y de los efectos, y el botón
+## Menú de opciones: dos barras para el volumen de la música y de los efectos, un botón
+## Sí/No para la vibración (el GDD pide que la vibración sea configurable) y el botón
 ## "Saltar tutorial" (o "Mostrar tutorial" si ya se saltó; se guarda en settings.json).
 ##
 ## Cómo se usa (lo hace main_menu.gd):
@@ -23,6 +24,11 @@ const BORDER_COLOR := Color(0.2, 0.1, 0.04)
 const PANEL_WIDTH := 620.0
 ## Diámetro en píxeles de la bolita de las barras. Grande para poder agarrarla con el dedo.
 const GRABBER_SIZE := 56
+## Color del botón de vibración cuando está apagado.
+const OFF_COLOR := Color(0.3, 0.22, 0.16)
+const TEXT_LIGHT := Color(1.0, 0.92, 0.8)
+## Milisegundos que vibra el celular al activar la vibración (para que se note el cambio).
+const VIBRATION_PREVIEW_MS := 40
 
 ## Textos de cada barra al lado de su porcentaje, para actualizarlos al moverla.
 var _percent_labels := {}
@@ -33,7 +39,8 @@ func _init() -> void:
 	_build_ui()
 
 
-## Cierra el menú: guarda el volumen, avisa y se borra.
+## Cierra el menú: guarda el volumen y la vibración, avisa y se borra.
+## (save_volumes escribe todo settings.json, así que también guarda la vibración.)
 func close() -> void:
 	AudioManager.save_volumes()
 	closed.emit()
@@ -46,6 +53,15 @@ func _on_slider_changed(value: float, bus_name: StringName) -> void:
 	# Con los efectos suena un "tic" para que se escuche el volumen nuevo.
 	if bus_name == AudioManager.SFX_BUS:
 		AudioManager.play_sfx("tick", 0.0)
+
+
+func _on_vibration_toggled(enabled: bool, button: Button) -> void:
+	Settings.set_vibration_enabled(enabled)
+	_style_vibration_button(button, enabled)
+	AudioManager.play_sfx("tick", 0.0)
+	# Al activarla vibra una vez, así el jugador siente el cambio (en la PC no hace nada).
+	if enabled:
+		Input.vibrate_handheld(VIBRATION_PREVIEW_MS)
 
 
 ## Alterna el tutorial: lo salta (no aparecen más consejos) o lo vuelve a activar
@@ -98,6 +114,7 @@ func _build_ui() -> void:
 
 	box.add_child(_build_volume_row("Música", AudioManager.MUSIC_BUS))
 	box.add_child(_build_volume_row("Efectos", AudioManager.SFX_BUS))
+	box.add_child(_build_vibration_row())
 
 	# Tutorial: botón más discreto que "Cerrar" (borde naranja, sin relleno).
 	_tutorial_button = Button.new()
@@ -170,6 +187,45 @@ func _build_volume_row(text: String, bus_name: StringName) -> Control:
 	slider.value_changed.connect(_on_slider_changed.bind(bus_name))
 	row.add_child(slider)
 	return row
+
+
+## Fila de la vibración: el nombre a la izquierda y un botón grande Sí/No a la derecha.
+## Es un botón que queda apretado o suelto (toggle_mode): naranja = vibra, marrón = no vibra.
+func _build_vibration_row() -> Control:
+	var row := HBoxContainer.new()
+	row.name = "Vibration"
+	var name_label := _make_label("Vibración", 32, Color(1, 1, 1))
+	name_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(name_label)
+
+	var button := Button.new()
+	button.name = "VibrationButton"
+	button.toggle_mode = true
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size = Vector2(170, 76)
+	button.add_theme_font_size_override("font_size", 30)
+	var enabled := Settings.is_vibration_enabled()
+	button.button_pressed = enabled
+	_style_vibration_button(button, enabled)
+	# Se conecta después de poner el estado inicial, para que no vibre ni suene al abrir.
+	button.toggled.connect(_on_vibration_toggled.bind(button))
+	row.add_child(button)
+	return row
+
+
+## Pinta el botón de vibración según si está activada ("Sí", naranja) o no ("No", marrón).
+func _style_vibration_button(button: Button, enabled: bool) -> void:
+	button.text = "Sí" if enabled else "No"
+	var color := BUTTON_COLOR if enabled else OFF_COLOR
+	var font_color := TEXT_DARK if enabled else TEXT_LIGHT
+	# Con toggle_mode, el estado "pressed" es el que se ve mientras está activado.
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		var button_box := _make_box(color.lightened(0.1) if state.begins_with("hover") else color, 18)
+		button_box.set_border_width_all(5)
+		button_box.border_color = BORDER_COLOR
+		button.add_theme_stylebox_override(state, button_box)
+	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		button.add_theme_color_override(color_name, font_color)
 
 
 ## Barra gruesa con la parte llena en naranja y una bolita grande, fácil de usar con el dedo.
