@@ -1,0 +1,301 @@
+[gd_resource type="Theme" format=3]
+
+[ext_resource type="FontFile" path="res://Assets/UI/Fonts/Nunito-Variable.ttf" id="1_nunito"]
+[ext_resource type="FontFile" path="res://Assets/UI/Fonts/LilitaOne-Regular.ttf" id="2_lilita"]
+
+[sub_resource type="FontVariation" id="Nunito_ExtraBold"]
+base_font = ExtResource("1_nunito")
+variation_opentype = {
+2003265652: 800
+}
+
+[sub_resource type="StyleBoxFlat" id="Orange"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.949, 0.549, 0.118, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.118, 0.102, 0.09, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="OrangePressed"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.807, 0.467, 0.1, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.118, 0.102, 0.09, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="Disabled"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.722, 0.686, 0.643, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.118, 0.102, 0.09, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="Tab"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.227, 0.2, 0.176, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.118, 0.102, 0.09, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="TabPressed"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.17, 0.15, 0.13, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.118, 0.102, 0.09, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="White"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.118, 0.102, 0.09, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="WhitePressed"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.85, 0.85, 0.85, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.118, 0.102, 0.09, 1)
+corner_radius_top_left = 14
+corner_radius_top_right = 14
+corner_radius_bottom_right = 14
+corner_radius_bottom_left = 14
+
+[sub_resource type="StyleBoxFlat" id="Ad"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.431, 0.271, 0.788, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.118, 0.102, 0.09, 1)
+corner_radius_top_left = 52
+corner_radius_top_right = 52
+corner_radius_bottom_right = 52
+corner_radius_bottom_left = 52
+
+[sub_resource type="StyleBoxFlat" id="AdPressed"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.366, 0.23, 0.67, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.118, 0.102, 0.09, 1)
+corner_radius_top_left = 52
+corner_radius_top_right = 52
+corner_radius_bottom_right = 52
+corner_radius_bottom_left = 52
+
+[sub_resource type="StyleBoxFlat" id="AdDisabled"]
+content_margin_left = 8.0
+content_margin_top = 8.0
+content_margin_right = 8.0
+content_margin_bottom = 8.0
+bg_color = Color(0.722, 0.686, 0.643, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.118, 0.102, 0.09, 1)
+corner_radius_top_left = 52
+corner_radius_top_right = 52
+corner_radius_bottom_right = 52
+corner_radius_bottom_left = 52
+
+[sub_resource type="StyleBoxFlat" id="SandPanel"]
+content_margin_left = 16.0
+content_margin_top = 16.0
+content_margin_right = 16.0
+content_margin_bottom = 16.0
+bg_color = Color(0.965, 0.906, 0.784, 1)
+border_width_top = 4
+border_color = Color(0.118, 0.102, 0.09, 1)
+corner_radius_top_left = 28
+corner_radius_top_right = 28
+
+[sub_resource type="StyleBoxFlat" id="CardPanel"]
+content_margin_left = 10.0
+content_margin_top = 10.0
+content_margin_right = 10.0
+content_margin_bottom = 10.0
+bg_color = Color(1, 1, 1, 1)
+border_width_left = 3
+border_width_top = 3
+border_width_right = 3
+border_width_bottom = 3
+border_color = Color(0.118, 0.102, 0.09, 1)
+corner_radius_top_left = 18
+corner_radius_top_right = 18
+corner_radius_bottom_right = 18
+corner_radius_bottom_left = 18
+
+[sub_resource type="StyleBoxFlat" id="TabBarPanel"]
+content_margin_left = 12.0
+content_margin_top = 12.0
+content_margin_right = 12.0
+content_margin_bottom = 12.0
+bg_color = Color(0.118, 0.102, 0.09, 1)
+
+[sub_resource type="StyleBoxFlat" id="PillPanel"]
+content_margin_left = 14.0
+content_margin_top = 4.0
+content_margin_right = 14.0
+content_margin_bottom = 4.0
+bg_color = Color(0.118, 0.102, 0.09, 0.85)
+corner_radius_top_left = 20
+corner_radius_top_right = 20
+corner_radius_bottom_right = 20
+corner_radius_bottom_left = 20
+
+[resource]
+default_font = SubResource("Nunito_ExtraBold")
+default_font_size = 26
+AdButton/base_type = &"Button"
+AdButton/colors/font_color = Color(1, 1, 1, 1)
+AdButton/colors/font_disabled_color = Color(0.227, 0.2, 0.176, 1)
+AdButton/colors/font_focus_color = Color(1, 1, 1, 1)
+AdButton/colors/font_hover_color = Color(1, 1, 1, 1)
+AdButton/colors/font_hover_pressed_color = Color(1, 1, 1, 1)
+AdButton/colors/font_pressed_color = Color(1, 1, 1, 1)
+AdButton/font_sizes/font_size = 20
+AdButton/styles/disabled = SubResource("AdDisabled")
+AdButton/styles/hover = SubResource("Ad")
+AdButton/styles/hover_pressed = SubResource("AdPressed")
+AdButton/styles/normal = SubResource("Ad")
+AdButton/styles/pressed = SubResource("AdPressed")
+BuyButton/base_type = &"Button"
+BuyButton/colors/font_color = Color(0.118, 0.102, 0.09, 1)
+BuyButton/colors/font_disabled_color = Color(0.227, 0.2, 0.176, 1)
+BuyButton/colors/font_focus_color = Color(0.118, 0.102, 0.09, 1)
+BuyButton/colors/font_hover_color = Color(0.118, 0.102, 0.09, 1)
+BuyButton/colors/font_hover_pressed_color = Color(0.118, 0.102, 0.09, 1)
+BuyButton/colors/font_pressed_color = Color(0.118, 0.102, 0.09, 1)
+BuyButton/styles/disabled = SubResource("Disabled")
+BuyButton/styles/hover = SubResource("Orange")
+BuyButton/styles/hover_pressed = SubResource("OrangePressed")
+BuyButton/styles/normal = SubResource("Orange")
+BuyButton/styles/pressed = SubResource("OrangePressed")
+CardPanel/base_type = &"PanelContainer"
+CardPanel/styles/panel = SubResource("CardPanel")
+DarkLabel/base_type = &"Label"
+DarkLabel/colors/font_color = Color(0.118, 0.102, 0.09, 1)
+IconButton/base_type = &"Button"
+IconButton/colors/font_color = Color(0.118, 0.102, 0.09, 1)
+IconButton/styles/hover = SubResource("White")
+IconButton/styles/hover_pressed = SubResource("WhitePressed")
+IconButton/styles/normal = SubResource("White")
+IconButton/styles/pressed = SubResource("WhitePressed")
+OutlinedLabel/base_type = &"Label"
+OutlinedLabel/colors/font_color = Color(1, 1, 1, 1)
+OutlinedLabel/colors/font_outline_color = Color(0.118, 0.102, 0.09, 1)
+OutlinedLabel/constants/outline_size = 10
+OutlinedLabel/fonts/font = ExtResource("2_lilita")
+PillLabel/base_type = &"Label"
+PillLabel/colors/font_color = Color(1, 1, 1, 1)
+PillLabel/font_sizes/font_size = 22
+PillPanel/base_type = &"PanelContainer"
+PillPanel/styles/panel = SubResource("PillPanel")
+SandPanel/base_type = &"PanelContainer"
+SandPanel/styles/panel = SubResource("SandPanel")
+TabBarPanel/base_type = &"PanelContainer"
+TabBarPanel/styles/panel = SubResource("TabBarPanel")
+TabButton/base_type = &"Button"
+TabButton/colors/font_color = Color(1, 1, 1, 1)
+TabButton/colors/font_focus_color = Color(1, 1, 1, 1)
+TabButton/colors/font_hover_color = Color(1, 1, 1, 1)
+TabButton/colors/font_hover_pressed_color = Color(1, 1, 1, 1)
+TabButton/colors/font_pressed_color = Color(1, 1, 1, 1)
+TabButton/styles/hover = SubResource("Tab")
+TabButton/styles/hover_pressed = SubResource("TabPressed")
+TabButton/styles/normal = SubResource("Tab")
+TabButton/styles/pressed = SubResource("TabPressed")
+TabButtonActive/base_type = &"Button"
+TabButtonActive/colors/font_color = Color(0.118, 0.102, 0.09, 1)
+TabButtonActive/colors/font_focus_color = Color(0.118, 0.102, 0.09, 1)
+TabButtonActive/colors/font_hover_color = Color(0.118, 0.102, 0.09, 1)
+TabButtonActive/colors/font_hover_pressed_color = Color(0.118, 0.102, 0.09, 1)
+TabButtonActive/colors/font_pressed_color = Color(0.118, 0.102, 0.09, 1)
+TabButtonActive/styles/hover = SubResource("Orange")
+TabButtonActive/styles/hover_pressed = SubResource("OrangePressed")
+TabButtonActive/styles/normal = SubResource("Orange")
+TabButtonActive/styles/pressed = SubResource("OrangePressed")
+TabButtonLocked/base_type = &"Button"
+TabButtonLocked/colors/font_color = Color(0.227, 0.2, 0.176, 1)
+TabButtonLocked/colors/font_focus_color = Color(0.227, 0.2, 0.176, 1)
+TabButtonLocked/colors/font_hover_color = Color(0.227, 0.2, 0.176, 1)
+TabButtonLocked/colors/font_hover_pressed_color = Color(0.227, 0.2, 0.176, 1)
+TabButtonLocked/colors/font_pressed_color = Color(0.227, 0.2, 0.176, 1)
+TabButtonLocked/styles/hover = SubResource("Disabled")
+TabButtonLocked/styles/hover_pressed = SubResource("Disabled")
+TabButtonLocked/styles/normal = SubResource("Disabled")
+TabButtonLocked/styles/pressed = SubResource("Disabled")
+TitleLabel/base_type = &"Label"
+TitleLabel/colors/font_color = Color(0.118, 0.102, 0.09, 1)
+TitleLabel/fonts/font = ExtResource("2_lilita")

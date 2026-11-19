@@ -52,19 +52,17 @@ const PANEL_HEIGHT := 330.0
 ## Alto de los botones de compra (unos 44 dp en el celular, el mínimo cómodo para el dedo).
 const BUY_BUTTON_HEIGHT := 88.0
 
-## Colores de la maqueta (los del logo y la playa). Más adelante pasan a un Theme.
+## Botones, paneles, textos y fuentes salen del Theme del proyecto (Assets/UI/game_theme.tres,
+## por "theme_type_variation"). Acá quedan solo los colores que cambian por código (puntitos,
+## temporizador, barra de vida, íconos provisorios). Son los mismos de la maqueta (logo y playa).
 const COLOR_DARK := Color("1e1a17")
-const COLOR_DARK_SOFT := Color("3a332d")
 const COLOR_ORANGE := Color("f28c1e")
 const COLOR_TEAL := Color("2bb3b1")
-const COLOR_SAND := Color("f6e7c8")
 const COLOR_DISABLED := Color("b8afa4")
 const COLOR_WHITE := Color(1, 1, 1)
 const COLOR_YELLOW := Color("ffc93c")
 const COLOR_RED := Color("e5484d")
 const COLOR_HEALTH_BG := Color("5a2b2b")
-## Violeta de los videos: distinto de todo lo demás, así se reconoce que es un anuncio.
-const COLOR_AD := Color("6e45c9")
 
 ## Botones redondos de video: diámetro y dónde empieza la columna (debajo de la barra de
 ## arriba y por encima de la pelea, que arranca más o menos en y = 590).
@@ -270,16 +268,14 @@ func _show_tab(tab: String) -> void:
 		_locked_message.text = _locked_messages[tab]
 	for page_name in _pages:
 		_pages[page_name].visible = page_name == page
+	# Estilos del Theme (Assets/UI/game_theme.tres): abierta naranja, bloqueada gris, resto oscura.
 	for button_tab in _tab_buttons:
-		var color := COLOR_DARK_SOFT
-		var font_color := COLOR_WHITE
+		var variation := &"TabButton"
 		if button_tab == tab:
-			color = COLOR_ORANGE
-			font_color = COLOR_DARK
+			variation = &"TabButtonActive"
 		elif is_tab_locked(button_tab):
-			color = COLOR_DISABLED
-			font_color = COLOR_DARK_SOFT
-		_style_button(_tab_buttons[button_tab], color, font_color, 16)
+			variation = &"TabButtonLocked"
+		_tab_buttons[button_tab].theme_type_variation = variation
 	_refresh_alert_dots()
 
 
@@ -392,7 +388,7 @@ func _build_pause_button() -> void:
 	_pause_button.offset_right = -16.0
 	_pause_button.offset_top = 16.0
 	_pause_button.offset_bottom = 16.0 + PAUSE_BUTTON_SIZE
-	_style_button(_pause_button, COLOR_WHITE, COLOR_DARK, 16)
+	_pause_button.theme_type_variation = &"IconButton"
 	_pause_button.pressed.connect(func() -> void: pause_requested.emit())
 	add_child(_pause_button)
 
@@ -412,8 +408,7 @@ func _build_ad_column() -> void:
 		var button := Button.new()
 		button.focus_mode = Control.FOCUS_NONE
 		button.custom_minimum_size = Vector2(AD_BUTTON_SIZE, AD_BUTTON_SIZE)
-		_style_button(button, COLOR_AD, COLOR_WHITE, int(AD_BUTTON_SIZE / 2.0))
-		button.add_theme_font_size_override("font_size", 20)
+		button.theme_type_variation = &"AdButton"
 		button.pressed.connect(func() -> void: ad_requested.emit(placement))
 		_ad_column.add_child(button)
 		_ad_buttons[placement] = button
@@ -431,15 +426,11 @@ func _make_row(parent: Control, separation: int) -> HBoxContainer:
 func _add_pill(parent: Control) -> Label:
 	var pill := PanelContainer.new()
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var box := _make_box(Color(COLOR_DARK, 0.85), 20, 0)
-	box.content_margin_left = 14
-	box.content_margin_right = 14
-	box.content_margin_top = 4
-	box.content_margin_bottom = 4
-	pill.add_theme_stylebox_override("panel", box)
+	pill.theme_type_variation = &"PillPanel"
 	parent.add_child(pill)
-	var label := _make_label("", 22)
-	label.add_theme_color_override("font_color", COLOR_WHITE)
+	var label := Label.new()
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.theme_type_variation = &"PillLabel"
 	pill.add_child(label)
 	return label
 
@@ -464,7 +455,7 @@ func _build_bottom_area() -> void:
 	_tab_bar.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	_tab_bar.offset_top = -TAB_BAR_HEIGHT
 	_tab_bar.offset_bottom = 0.0
-	_tab_bar.add_theme_stylebox_override("panel", _make_box(COLOR_DARK, 0, 12))
+	_tab_bar.theme_type_variation = &"TabBarPanel"
 	add_child(_tab_bar)
 
 	var tabs := HBoxContainer.new()
@@ -480,12 +471,7 @@ func _build_bottom_area() -> void:
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 	_panel.offset_top = -(TAB_BAR_HEIGHT + PANEL_HEIGHT)
 	_panel.offset_bottom = -TAB_BAR_HEIGHT
-	var panel_box := _make_box(COLOR_SAND, 28, 16)
-	panel_box.corner_radius_bottom_left = 0
-	panel_box.corner_radius_bottom_right = 0
-	panel_box.border_width_top = 4
-	panel_box.border_color = COLOR_DARK
-	_panel.add_theme_stylebox_override("panel", panel_box)
+	_panel.theme_type_variation = &"SandPanel"
 	add_child(_panel)
 
 	var upgrades := _add_page(TAB_UPGRADES, "Edificios")
@@ -510,7 +496,7 @@ func _add_tab(parent: Control, tab: String, text: String) -> void:
 	button.text = text
 	button.focus_mode = Control.FOCUS_NONE
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	button.add_theme_font_size_override("font_size", 26)
+	button.theme_type_variation = &"TabButton"
 	button.pressed.connect(_on_tab_pressed.bind(tab))
 	parent.add_child(button)
 	_tab_buttons[tab] = button
@@ -533,7 +519,7 @@ func _add_tab(parent: Control, tab: String, text: String) -> void:
 func _add_page(tab: String, title: String) -> VBoxContainer:
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 12)
-	page.add_child(_make_label(title, 32))
+	page.add_child(_make_title_label(title, 34))
 	_panel.add_child(page)
 	_pages[tab] = page
 	return page
@@ -542,10 +528,7 @@ func _add_page(tab: String, title: String) -> VBoxContainer:
 ## Fila del panel: ícono (por ahora un cuadrado de color), título, detalle y botón.
 func _add_row(parent: Control, icon_color: Color, on_pressed: Callable) -> Dictionary:
 	var row := PanelContainer.new()
-	var row_box := _make_box(COLOR_WHITE, 18, 10)
-	row_box.set_border_width_all(3)
-	row_box.border_color = COLOR_DARK
-	row.add_theme_stylebox_override("panel", row_box)
+	row.theme_type_variation = &"CardPanel"
 	parent.add_child(row)
 
 	var line := HBoxContainer.new()
@@ -567,7 +550,7 @@ func _add_row(parent: Control, icon_color: Color, on_pressed: Callable) -> Dicti
 	texts.alignment = BoxContainer.ALIGNMENT_CENTER
 	texts.add_theme_constant_override("separation", 0)
 	line.add_child(texts)
-	var title := _make_label("", 28)
+	var title := _make_title_label("", 30)
 	var detail := _make_label("", 22)
 	texts.add_child(title)
 	texts.add_child(detail)
@@ -576,40 +559,40 @@ func _add_row(parent: Control, icon_color: Color, on_pressed: Callable) -> Dicti
 	button.focus_mode = Control.FOCUS_NONE
 	button.custom_minimum_size = Vector2(190, BUY_BUTTON_HEIGHT)
 	button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_style_button(button, COLOR_ORANGE, COLOR_DARK, 14)
+	button.theme_type_variation = &"BuyButton"
 	button.pressed.connect(on_pressed)
 	line.add_child(button)
 
 	return {"title": title, "detail": detail, "button": button}
 
 
-## Colores de un botón en sus estados (normal, apretado y apagado).
-func _style_button(button: Button, color: Color, font_color: Color, radius: int) -> void:
-	button.add_theme_font_size_override("font_size", 26)
-	for state in ["normal", "hover"]:
-		button.add_theme_stylebox_override(state, _make_box(color, radius, 8, true))
-	button.add_theme_stylebox_override("pressed", _make_box(color.darkened(0.15), radius, 8, true))
-	button.add_theme_stylebox_override("disabled", _make_box(COLOR_DISABLED, radius, 8, true))
-	for color_name in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		button.add_theme_color_override(color_name, font_color)
-	button.add_theme_color_override("font_disabled_color", COLOR_DARK_SOFT)
-
-
+## Texto oscuro con la fuente común (Nunito), para los paneles claros.
 func _make_label(text: String, font_size: int) -> Label:
-	var label := Label.new()
-	label.text = text
-	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	label.add_theme_font_size_override("font_size", font_size)
-	label.add_theme_color_override("font_color", COLOR_DARK)
+	return _new_label(text, font_size, &"DarkLabel")
+
+
+## Título oscuro con la fuente del logo (Lilita One).
+func _make_title_label(text: String, font_size: int) -> Label:
+	return _new_label(text, font_size, &"TitleLabel")
+
+
+## Texto con borde oscuro y la fuente del logo, para que se lea sobre el cielo y la arena.
+## Es blanco salvo que se pida otro color (el oro va amarillo).
+func _make_outlined_label(text: String, font_size: int, color: Color) -> Label:
+	var label := _new_label(text, font_size, &"OutlinedLabel")
+	if color != COLOR_WHITE:
+		label.add_theme_color_override("font_color", color)
 	return label
 
 
-## Texto con borde oscuro, para que se lea sobre el cielo y la arena.
-func _make_outlined_label(text: String, font_size: int, color: Color) -> Label:
-	var label := _make_label(text, font_size)
-	label.add_theme_color_override("font_color", color)
-	label.add_theme_color_override("font_outline_color", COLOR_DARK)
-	label.add_theme_constant_override("outline_size", 10)
+## Los colores y las fuentes salen del Theme (Assets/UI/game_theme.tres), según "variation";
+## el tamaño se pone acá porque cambia de un texto a otro.
+func _new_label(text: String, font_size: int, variation: StringName) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	label.theme_type_variation = variation
+	label.add_theme_font_size_override("font_size", font_size)
 	return label
 
 
