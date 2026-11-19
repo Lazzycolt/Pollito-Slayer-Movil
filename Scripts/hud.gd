@@ -38,7 +38,17 @@ signal ad_requested(placement: String)
 ## Tocaron el botón de pausa (engranaje).
 signal pause_requested
 
+## Íconos del HUD (SVG hechos a mano en Assets/UI/Icons/; Godot los importa como imagen).
+## Para cambiar el dibujo alcanza con reemplazar el archivo.
 const GEAR_ICON := preload("res://Assets/UI/Icons/gear.svg")
+const COIN_ICON := preload("res://Assets/UI/Icons/coin.svg")
+const GEM_ICON := preload("res://Assets/UI/Icons/gem.svg")
+const ENERGY_ICON := preload("res://Assets/UI/Icons/energy.svg")
+const LOCK_ICON := preload("res://Assets/UI/Icons/lock.svg")
+const PLAY_ICON := preload("res://Assets/UI/Icons/play.svg")
+const COOP_ICON := preload("res://Assets/UI/Icons/coop.svg")
+const RING_ICON := preload("res://Assets/UI/Icons/ring.svg")
+const PUNCHING_BAG_ICON := preload("res://Assets/UI/Icons/punching_bag.svg")
 
 const TAB_UPGRADES := "upgrades"
 const TAB_MINIGAMES := "minigames"
@@ -54,11 +64,9 @@ const BUY_BUTTON_HEIGHT := 88.0
 
 ## Botones, paneles, textos y fuentes salen del Theme del proyecto (Assets/UI/game_theme.tres,
 ## por "theme_type_variation"). Acá quedan solo los colores que cambian por código (puntitos,
-## temporizador, barra de vida, íconos provisorios). Son los mismos de la maqueta (logo y playa).
+## temporizador, barra de vida, oro). Son los mismos de la maqueta (logo y playa).
 const COLOR_DARK := Color("1e1a17")
 const COLOR_ORANGE := Color("f28c1e")
-const COLOR_TEAL := Color("2bb3b1")
-const COLOR_DISABLED := Color("b8afa4")
 const COLOR_WHITE := Color(1, 1, 1)
 const COLOR_YELLOW := Color("ffc93c")
 const COLOR_RED := Color("e5484d")
@@ -276,6 +284,7 @@ func _show_tab(tab: String) -> void:
 		elif is_tab_locked(button_tab):
 			variation = &"TabButtonLocked"
 		_tab_buttons[button_tab].theme_type_variation = variation
+		_tab_buttons[button_tab].icon = LOCK_ICON if is_tab_locked(button_tab) else null
 	_refresh_alert_dots()
 
 
@@ -320,13 +329,7 @@ func _build_top_area() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	first_row.add_child(spacer)
 
-	# Moneda: por ahora un círculo amarillo (hasta que haya íconos).
-	var coin := Panel.new()
-	coin.custom_minimum_size = Vector2(36, 36)
-	coin.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	coin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	coin.add_theme_stylebox_override("panel", _make_box(COLOR_YELLOW, 18, 0, true))
-	first_row.add_child(coin)
+	first_row.add_child(_make_icon(COIN_ICON, 44))
 	_gold_label = _make_outlined_label("0", 46, COLOR_YELLOW)
 	first_row.add_child(_gold_label)
 
@@ -337,8 +340,8 @@ func _build_top_area() -> void:
 
 	# Fila 2: gemas y energía.
 	var resources := _make_row(top, 10)
-	_gems_label = _add_pill(resources)
-	_energy_label = _add_pill(resources)
+	_gems_label = _add_pill(resources, GEM_ICON)
+	_energy_label = _add_pill(resources, ENERGY_ICON)
 
 	# Fila 3: nombre del enemigo y su vida.
 	var enemy_row := _make_row(top, 8)
@@ -409,6 +412,10 @@ func _build_ad_column() -> void:
 		button.focus_mode = Control.FOCUS_NONE
 		button.custom_minimum_size = Vector2(AD_BUTTON_SIZE, AD_BUTTON_SIZE)
 		button.theme_type_variation = &"AdButton"
+		# Triángulo de "play" arriba del texto: se reconoce que es un video.
+		button.icon = PLAY_ICON
+		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		button.pressed.connect(func() -> void: ad_requested.emit(placement))
 		_ad_column.add_child(button)
 		_ad_buttons[placement] = button
@@ -422,17 +429,32 @@ func _make_row(parent: Control, separation: int) -> HBoxContainer:
 	return row
 
 
-## Cajita oscura con texto blanco (gemas, energía). Devuelve el Label para cambiarle el texto.
-func _add_pill(parent: Control) -> Label:
+## Cajita oscura con un ícono y texto blanco (gemas, energía). Devuelve el Label para
+## cambiarle el texto.
+func _add_pill(parent: Control, icon: Texture2D) -> Label:
 	var pill := PanelContainer.new()
 	pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.theme_type_variation = &"PillPanel"
 	parent.add_child(pill)
+	var line := _make_row(pill, 6)
+	line.add_child(_make_icon(icon, 28))
 	var label := Label.new()
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.theme_type_variation = &"PillLabel"
-	pill.add_child(label)
+	line.add_child(label)
 	return label
+
+
+## Ícono cuadrado de "size" px que no recibe toques.
+func _make_icon(texture: Texture2D, size: float) -> TextureRect:
+	var icon := TextureRect.new()
+	icon.texture = texture
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	icon.custom_minimum_size = Vector2(size, size)
+	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return icon
 
 
 func _build_dots(count: int) -> void:
@@ -475,11 +497,11 @@ func _build_bottom_area() -> void:
 	add_child(_panel)
 
 	var upgrades := _add_page(TAB_UPGRADES, "Edificios")
-	_rows["coop"] = _add_row(upgrades, COLOR_ORANGE, func() -> void: building_buy_requested.emit("coop"))
-	_rows["ring"] = _add_row(upgrades, COLOR_TEAL, func() -> void: building_buy_requested.emit("ring"))
+	_rows["coop"] = _add_row(upgrades, COOP_ICON, func() -> void: building_buy_requested.emit("coop"))
+	_rows["ring"] = _add_row(upgrades, RING_ICON, func() -> void: building_buy_requested.emit("ring"))
 
 	var minigames := _add_page(TAB_MINIGAMES, "Minijuegos")
-	_minigame_row = _add_row(minigames, COLOR_DISABLED, func() -> void: minigame_requested.emit())
+	_minigame_row = _add_row(minigames, PUNCHING_BAG_ICON, func() -> void: minigame_requested.emit())
 	_minigame_row.title.text = "Combo de swipes"
 	_minigame_row.button.text = "Jugar"
 
@@ -525,8 +547,8 @@ func _add_page(tab: String, title: String) -> VBoxContainer:
 	return page
 
 
-## Fila del panel: ícono (por ahora un cuadrado de color), título, detalle y botón.
-func _add_row(parent: Control, icon_color: Color, on_pressed: Callable) -> Dictionary:
+## Fila del panel: ícono, título, detalle y botón.
+func _add_row(parent: Control, icon: Texture2D, on_pressed: Callable) -> Dictionary:
 	var row := PanelContainer.new()
 	row.theme_type_variation = &"CardPanel"
 	parent.add_child(row)
@@ -535,15 +557,7 @@ func _add_row(parent: Control, icon_color: Color, on_pressed: Callable) -> Dicti
 	line.add_theme_constant_override("separation", 16)
 	row.add_child(line)
 
-	var icon := Panel.new()
-	icon.custom_minimum_size = Vector2(80, 80)
-	icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var icon_box := _make_box(icon_color, 14, 0)
-	icon_box.set_border_width_all(2)
-	icon_box.border_color = COLOR_DARK
-	icon.add_theme_stylebox_override("panel", icon_box)
-	line.add_child(icon)
+	line.add_child(_make_icon(icon, 80))
 
 	var texts := VBoxContainer.new()
 	texts.size_flags_horizontal = Control.SIZE_EXPAND_FILL

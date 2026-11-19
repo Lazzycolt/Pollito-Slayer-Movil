@@ -820,7 +820,7 @@ func _load_game() -> void:
 
 func _update_hud() -> void:
 	hud.set_gold(format_number(gold))
-	hud.set_gems("Gemas %d" % prestige.gems)
+	hud.set_gems(str(prestige.gems))  # la píldora ya tiene el ícono de la gema
 	hud.set_stage(stage, fight, sardines_per_stage)
 	var enemy_name := "Jefe: %s" % BOSS_NAMES[_boss_index()] if is_boss_fight() \
 		else "Sardinas x%d" % wave_size
@@ -868,7 +868,8 @@ func _update_hud() -> void:
 ## Texto de la energía (con la cuenta regresiva hasta el próximo punto) y estado del botón
 ## del minijuego. Se llama todos los frames desde _process.
 func _update_energy_ui() -> void:
-	var text := "Energía %d/%d" % [energy.current, energy.max_energy]
+	# La píldora ya tiene el ícono del rayo: solo va el número.
+	var text := "%d/%d" % [energy.current, energy.max_energy]
 	if energy.is_full():
 		text += " (llena)"
 	else:
@@ -881,7 +882,7 @@ func _update_energy_ui() -> void:
 
 
 ## Texto y estado de un botón de video (redondo, en el HUD): el premio, o la cuenta regresiva
-## si está en cooldown. Arriba siempre dice "Video", para que se sepa que es un anuncio.
+## si está en cooldown. Arriba tiene el triángulo de "play", para que se sepa que es un video.
 func _update_ad_button(placement: String, ready_text: String) -> void:
 	var seconds := ceili(get_ad_seconds_left(placement))
 	var text := ready_text
@@ -889,7 +890,7 @@ func _update_ad_button(placement: String, ready_text: String) -> void:
 		text = "%d:%02d" % [floori(seconds / 60.0), seconds % 60]
 	elif not AdManager.is_ready():
 		text = "Cargando"
-	hud.set_ad(placement, "Video\n" + text, can_watch_ad(placement))
+	hud.set_ad(placement, text, can_watch_ad(placement))
 
 
 ## El temporizador solo se ve en la pelea del jefe; se pone rojo cuando queda poco.
