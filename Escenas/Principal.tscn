@@ -250,3 +250,27 @@ grow_horizontal = 0
 focus_mode = 0
 theme_override_font_sizes/font_size = 28
 text = "Menú"
+
+[node name="AdBar" type="VBoxContainer" parent="HUD"]
+unique_name_in_owner = true
+offset_left = 16.0
+offset_top = 250.0
+offset_right = 246.0
+offset_bottom = 388.0
+theme_override_constants/separation = 10
+
+[node name="GoldAdButton" type="Button" parent="HUD/AdBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 20
+text = "Video: oro"
+
+[node name="EnergyAdButton" type="Button" parent="HUD/AdBar"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 64)
+layout_mode = 2
+focus_mode = 0
+theme_override_font_sizes/font_size = 20
+text = "Video: energía"

@@ -19,6 +19,7 @@ config/icon="res://icon.svg"
 [autoload]
 
 AudioManager="*res://Scripts/audio_manager.gd"
+AdManager="*res://Scripts/ad_manager.gd"
 
 [display]
 

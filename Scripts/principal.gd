@@ -32,6 +32,11 @@ extends Node3D
 ## del celular) abre la pausa, con Continuar, Opciones y Salir al menú. Salir guarda la partida
 ## y vuelve a Escenas/MainMenu.tscn.
 ##
+## Videos con recompensa (monetización, Scripts/ad_manager.gd): los botones de arriba a la
+## izquierda muestran un video y, si se ve completo, dan oro (el de una fase entera de
+## sardinas) o rellenan la energía. Cada uno tiene su propio cooldown (5 min), que se guarda
+## en la partida. Mientras se ve el video, el combate queda en pausa.
+##
 ## Controles: tap / clic izquierdo en cualquier parte que no sea un botón = golpe.
 ## Barra espaciadora = golpe (para probar en la PC).
 
@@ -118,6 +123,14 @@ const MAIN_MENU_SCENE := "res://Escenas/MainMenu.tscn"
 ## Así el premio crece con el juego (en la fase 20 vale lo mismo que en la 1, en proporción).
 @export var minigame_gold_per_point := 1.0
 
+@export_group("Videos con recompensa")
+## Minutos de espera para volver a ver cada video (NOTAS 10/10: 5 minutos).
+## Para probar rápido, poné algo como 0.1 (6 s).
+@export var ad_cooldown_minutes := 5.0
+## Premio del video por oro = oro de una sardina de la fase actual × este número.
+## 55 = todas las sardinas de una fase (1 + 2 + ... + 10), así el premio crece con el juego.
+@export var ad_gold_sardines := 55.0
+
 @export_group("Prestigio")
 ## Fase mínima para poder hacer prestigio.
 @export var prestige_min_stage := 5
@@ -153,6 +166,9 @@ const MAIN_MENU_SCENE := "res://Escenas/MainMenu.tscn"
 @onready var minigame_button: Button = %MinigameButton
 @onready var prestige_button: Button = %PrestigeButton
 @onready var pause_button: Button = %PauseButton
+@onready var ad_bar: Control = %AdBar
+@onready var gold_ad_button: Button = %GoldAdButton
+@onready var energy_ad_button: Button = %EnergyAdButton
 
 ## Fase actual (empieza en 1).
 var stage := 1
@@ -173,6 +189,9 @@ var prestige: Prestige
 var prestige_menu: PrestigeMenu = null
 ## Menú de pausa abierto en este momento (null si está cerrado).
 var pause_menu: PauseMenu = null
+## Hora (Unix) desde la que se puede volver a ver cada video. 0 = ya se puede.
+## Se guarda en la partida, así cerrar y abrir la app no saltea el cooldown.
+var ad_ready_at := {"gold": 0.0, "energy": 0.0}
 
 ## Enemigos de turno que siguen vivos (vacío mientras aparece el grupo siguiente).
 var enemies: Array[Node3D] = []
@@ -198,7 +217,9 @@ func _ready() -> void:
 	minigame_button.pressed.connect(_on_minigame_pressed)
 	prestige_button.pressed.connect(_on_prestige_button_pressed)
 	pause_button.pressed.connect(_on_pause_pressed)
-	energy = Energy.new(max_energy, energy_minutes_per_point * 60.0)
+	gold_ad_button.pressed.connect(_on_gold_ad_pressed)
+	energy_ad_button.pressed.connect(_on_energy_ad_pressed)
+	energy =Energy.new(max_energy, energy_minutes_per_point * 60.0)
 	prestige = Prestige.new(prestige_min_stage, gems_per_stage)
 	if reset_save_on_start:
 		SaveGame.delete()
@@ -572,9 +593,10 @@ func is_prestige_menu_open() -> bool:
 	return prestige_menu != null
 
 
-## True si el combate está en pausa (minijuego, menú de prestigio o pausa abiertos).
+## True si el combate está en pausa (minijuego, menú de prestigio, pausa o video abiertos).
 func is_combat_paused() -> bool:
-	return is_minigame_active() or is_prestige_menu_open() or is_pause_menu_open()
+	return is_minigame_active() or is_prestige_menu_open() or is_pause_menu_open() \
+		or AdManager.is_showing()
 
 
 ## Se puede hacer prestigio si se llegó a la fase mínima y hay una pelea en curso (no en la
@@ -681,6 +703,69 @@ func _on_pause_main_menu_requested() -> void:
 	get_tree().change_scene_to_file(MAIN_MENU_SCENE)
 
 
+# ---------------------------------------------------------------- videos con recompensa
+
+## Segundos que faltan para poder volver a ver el video "placement" (0 = ya se puede).
+func get_ad_seconds_left(placement: String) -> float:
+	var now := Time.get_unix_time_from_system()
+	var cooldown := ad_cooldown_minutes * 60.0
+	# Si el reloj del celular fue para atrás, la espera podría quedar enorme: se recorta.
+	if ad_ready_at[placement] - now > cooldown:
+		ad_ready_at[placement] = now + cooldown
+	return maxf(ad_ready_at[placement] - now, 0.0)
+
+
+## Se puede ver un video si terminó su cooldown y hay una pelea en curso (no en la espera
+## entre grupos: el oro del grupo ya se cobró y guardar ahí permitiría repetirlo).
+func can_watch_ad(placement: String) -> bool:
+	if is_combat_paused() or enemies.is_empty() or get_ad_seconds_left(placement) > 0.0:
+		return false
+	# El de energía solo sirve si no está llena (si no, el video no daría nada).
+	return placement != "energy" or not energy.is_full()
+
+
+## Oro que da el video por oro en la fase actual (crece con la fase y con el ring).
+func get_ad_gold_reward() -> float:
+	return roundf(get_sardine_gold() * ad_gold_sardines)
+
+
+func _on_gold_ad_pressed() -> void:
+	if not can_watch_ad("gold"):
+		return
+	var rewarded: bool = await _watch_ad("gold")
+	if not rewarded:
+		return
+	var reward := get_ad_gold_reward()
+	gold += reward
+	AudioManager.play_sfx("gold", 0.0)
+	_show_popup("+%s oro" % format_number(reward), Color(1.0, 0.85, 0.2), _screen_center(), 44, 1.4)
+	_save_game()
+	_update_hud()
+
+
+func _on_energy_ad_pressed() -> void:
+	if not can_watch_ad("energy"):
+		return
+	var rewarded: bool = await _watch_ad("energy")
+	if not rewarded:
+		return
+	energy.refill()
+	AudioManager.play_sfx("upgrade", 0.0)
+	_show_popup("¡Energía llena!", Color(0.55, 0.85, 1.0), _screen_center(), 44, 1.4)
+	_save_game()
+	_update_hud()
+
+
+## Muestra el video y, si se vio completo, arranca su cooldown. Devuelve true si hay premio.
+## Si se cierra antes de terminar no hay premio, pero tampoco cooldown: se puede reintentar.
+func _watch_ad(placement: String) -> bool:
+	AudioManager.play_sfx("tick")
+	var rewarded: bool = await AdManager.show_rewarded(placement)
+	if rewarded:
+		ad_ready_at[placement] = Time.get_unix_time_from_system() + ad_cooldown_minutes * 60.0
+	return rewarded
+
+
 # ---------------------------------------------------------------- guardado
 
 func _save_game() -> void:
@@ -690,6 +775,7 @@ func _save_game() -> void:
 		"gold": gold,
 		"damage_level": damage_level,
 		"ring_level": ring_level,
+		"ad_ready_at": ad_ready_at,
 	}
 	data.merge(energy.to_dict())  # "energy" y "energy_charge_start"
 	data.merge(prestige.to_dict())  # "gems", "prestige_levels" y "prestige_count"
@@ -707,6 +793,9 @@ func _load_game() -> void:
 	gold = maxf(float(data.get("gold", 0.0)), 0.0)
 	damage_level = maxi(int(data.get("damage_level", 0)), 0)
 	ring_level = maxi(int(data.get("ring_level", 0)), 0)
+	var saved_ads: Dictionary = data.get("ad_ready_at", {})
+	for placement in ad_ready_at:
+		ad_ready_at[placement] = float(saved_ads.get(placement, 0.0))
 	prestige.load_dict(data)
 	# El máximo de energía va antes de cargarla: si no, se recortaría a 5.
 	energy.set_max_energy(max_energy + prestige.get_extra_energy())
@@ -760,6 +849,18 @@ func _update_energy_ui() -> void:
 	energy_label.text = text
 	minigame_button.text = "Combo de swipes\n%d de energía" % minigame_energy_cost
 	minigame_button.disabled = not can_start_minigame()
+	_update_ad_button(gold_ad_button, "gold", "Video: +%s oro" % format_number(get_ad_gold_reward()))
+	_update_ad_button(energy_ad_button, "energy", "Video: llenar energía")
+
+
+## Texto y estado de un botón de video: el premio, o la cuenta regresiva si está en cooldown.
+func _update_ad_button(button: Button, placement: String, ready_text: String) -> void:
+	var seconds := ceili(get_ad_seconds_left(placement))
+	if seconds > 0:
+		button.text = "Video en %d:%02d" % [floori(seconds / 60.0), seconds % 60]
+	else:
+		button.text = ready_text
+	button.disabled = not can_watch_ad(placement)
 
 
 ## El temporizador solo se ve en la pelea del jefe; se pone rojo cuando queda poco.
@@ -775,7 +876,8 @@ func _is_over_ui(screen_position: Vector2) -> bool:
 	return upgrade_bar.get_global_rect().has_point(screen_position) \
 		or minigame_button.get_global_rect().has_point(screen_position) \
 		or prestige_button.get_global_rect().has_point(screen_position) \
-		or pause_button.get_global_rect().has_point(screen_position)
+		or pause_button.get_global_rect().has_point(screen_position) \
+		or ad_bar.get_global_rect().has_point(screen_position)
 
 
 ## Número de daño que sale de arriba del enemigo, con un poco de desvío al azar
