@@ -16,8 +16,11 @@ extends CanvasLayer
 ##
 ## Como PrestigeMenu, el HUD no compra nada: avisa con señales y principal.gd decide.
 ## principal.gd le pasa los textos con set_building(), set_minigame() y set_tab_state().
-## Los videos y la pausa todavía son nodos de Principal.tscn; se pasan acá en las partes
-## siguientes. La barra de arriba deja libre la esquina de la pausa (PAUSE_BUTTON_SPACE).
+## A la derecha, debajo de la barra de arriba: los botones redondos de video (violetas, para
+## que se note que son anuncios opcionales), con el premio o la cuenta regresiva del cooldown.
+##
+## La pausa todavía es un nodo de Principal.tscn (se cambia en la parte 5). La barra de
+## arriba le deja libre la esquina (PAUSE_BUTTON_SPACE).
 ##
 ## El panel tiene un alto máximo para no tapar al pollito ni a los enemigos: en la
 ## resolución base (720 x 1280) la pelea ocupa más o menos de y = 590 a y = 800.
@@ -28,6 +31,8 @@ signal building_buy_requested(building: String)
 signal minigame_requested
 ## Tocaron la pestaña Prestigio.
 signal prestige_requested
+## Tocaron un botón de video ("gold" u "energy").
+signal ad_requested(placement: String)
 
 const TAB_UPGRADES := "upgrades"
 const TAB_MINIGAMES := "minigames"
@@ -52,6 +57,13 @@ const COLOR_WHITE := Color(1, 1, 1)
 const COLOR_YELLOW := Color("ffc93c")
 const COLOR_RED := Color("e5484d")
 const COLOR_HEALTH_BG := Color("5a2b2b")
+## Violeta de los videos: distinto de todo lo demás, así se reconoce que es un anuncio.
+const COLOR_AD := Color("6e45c9")
+
+## Botones redondos de video: diámetro y dónde empieza la columna (debajo de la barra de
+## arriba y por encima de la pelea, que arranca más o menos en y = 590).
+const AD_BUTTON_SIZE := 104.0
+const AD_COLUMN_TOP := 262.0
 
 ## Ancho que la primera fila de arriba deja libre a la derecha para el botón de pausa.
 const PAUSE_BUTTON_SPACE := 150.0
@@ -71,6 +83,9 @@ var _timer_panel: PanelContainer
 var _timer_label: Label
 ## Si el temporizador está en rojo (para no rehacer los estilos todos los frames).
 var _timer_warning := false
+var _ad_column: VBoxContainer
+## Por cada video ("gold", "energy"): su botón.
+var _ad_buttons := {}
 
 ## Pestaña abierta ("" = panel cerrado). Arranca en Mejoras para que se vean los edificios.
 var _open_tab := TAB_UPGRADES
@@ -93,6 +108,7 @@ var _locked_message: Label
 
 func _ready() -> void:
 	_build_top_area()
+	_build_ad_column()
 	_build_bottom_area()
 	_show_tab(_open_tab)
 	_set_timer_warning(false)
@@ -138,6 +154,13 @@ func set_enemy(enemy_name: String, health: float, max_health: float, health_text
 	_health_bar.max_value = max_health
 	_health_bar.value = health
 	_health_label.text = health_text
+
+
+## Texto de un botón de video (el premio o la cuenta regresiva) y si se puede tocar.
+func set_ad(placement: String, text: String, enabled: bool) -> void:
+	var button: Button = _ad_buttons[placement]
+	button.text = text
+	button.disabled = not enabled
 
 
 ## Temporizador del jefe (solo se ve en su pelea). "warning" lo pone en rojo.
@@ -187,6 +210,9 @@ func is_over_ui(screen_position: Vector2) -> bool:
 		return false
 	if _tab_bar.get_global_rect().has_point(screen_position):
 		return true
+	for button in _ad_buttons.values():
+		if button.get_global_rect().has_point(screen_position):
+			return true
 	return _panel.visible and _panel.get_global_rect().has_point(screen_position)
 
 
@@ -320,6 +346,28 @@ func _build_top_area() -> void:
 	_timer_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_timer_panel.add_child(_timer_label)
 	_timer_panel.visible = false
+
+
+## Columna de botones redondos de video, a la derecha.
+func _build_ad_column() -> void:
+	_ad_column = VBoxContainer.new()
+	_ad_column.name = "AdColumn"
+	_ad_column.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_ad_column.offset_left = -16.0 - AD_BUTTON_SIZE
+	_ad_column.offset_right = -16.0
+	_ad_column.offset_top = AD_COLUMN_TOP
+	_ad_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_ad_column.add_theme_constant_override("separation", 14)
+	add_child(_ad_column)
+	for placement in ["gold", "energy"]:
+		var button := Button.new()
+		button.focus_mode = Control.FOCUS_NONE
+		button.custom_minimum_size = Vector2(AD_BUTTON_SIZE, AD_BUTTON_SIZE)
+		_style_button(button, COLOR_AD, COLOR_WHITE, int(AD_BUTTON_SIZE / 2.0))
+		button.add_theme_font_size_override("font_size", 20)
+		button.pressed.connect(func() -> void: ad_requested.emit(placement))
+		_ad_column.add_child(button)
+		_ad_buttons[placement] = button
 
 
 func _make_row(parent: Control, separation: int) -> HBoxContainer:

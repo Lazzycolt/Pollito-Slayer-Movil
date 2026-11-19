@@ -156,9 +156,6 @@ const MAIN_MENU_SCENE := "res://Escenas/MainMenu.tscn"
 @onready var pollito: Node3D = $Pollito
 @onready var hud: Hud = $HUD
 @onready var pause_button: Button = %PauseButton
-@onready var ad_bar: Control = %AdBar
-@onready var gold_ad_button: Button = %GoldAdButton
-@onready var energy_ad_button: Button = %EnergyAdButton
 
 ## Fase actual (empieza en 1).
 var stage := 1
@@ -206,8 +203,7 @@ func _ready() -> void:
 	hud.minigame_requested.connect(_on_minigame_pressed)
 	hud.prestige_requested.connect(_on_prestige_button_pressed)
 	pause_button.pressed.connect(_on_pause_pressed)
-	gold_ad_button.pressed.connect(_on_gold_ad_pressed)
-	energy_ad_button.pressed.connect(_on_energy_ad_pressed)
+	hud.ad_requested.connect(_on_ad_requested)
 	energy =Energy.new(max_energy, energy_minutes_per_point * 60.0)
 	prestige = Prestige.new(prestige_min_stage, gems_per_stage)
 	if reset_save_on_start:
@@ -740,6 +736,14 @@ func get_ad_gold_reward() -> float:
 	return roundf(get_sardine_gold() * ad_gold_sardines)
 
 
+## El HUD avisa qué video se quiere ver ("gold" u "energy").
+func _on_ad_requested(placement: String) -> void:
+	if placement == "gold":
+		_on_gold_ad_pressed()
+	elif placement == "energy":
+		_on_energy_ad_pressed()
+
+
 func _on_gold_ad_pressed() -> void:
 	if not can_watch_ad("gold"):
 		return
@@ -866,20 +870,20 @@ func _update_energy_ui() -> void:
 		text += " · +1 en %d:%02d" % [floori(seconds / 60.0), seconds % 60]
 	hud.set_energy(text)
 	hud.set_minigame("Cuesta %d de energía, da oro" % minigame_energy_cost, can_start_minigame())
-	_update_ad_button(gold_ad_button, "gold", "Video: +%s oro" % format_number(get_ad_gold_reward()))
-	_update_ad_button(energy_ad_button, "energy", "Video: llenar energía")
+	_update_ad_button("gold", "+%s" % format_number(get_ad_gold_reward()))
+	_update_ad_button("energy", "Energía")
 
 
-## Texto y estado de un botón de video: el premio, o la cuenta regresiva si está en cooldown.
-func _update_ad_button(button: Button, placement: String, ready_text: String) -> void:
+## Texto y estado de un botón de video (redondo, en el HUD): el premio, o la cuenta regresiva
+## si está en cooldown. Arriba siempre dice "Video", para que se sepa que es un anuncio.
+func _update_ad_button(placement: String, ready_text: String) -> void:
 	var seconds := ceili(get_ad_seconds_left(placement))
+	var text := ready_text
 	if seconds > 0:
-		button.text = "Video en %d:%02d" % [floori(seconds / 60.0), seconds % 60]
+		text = "%d:%02d" % [floori(seconds / 60.0), seconds % 60]
 	elif not AdManager.is_ready():
-		button.text = "Cargando video..."
-	else:
-		button.text = ready_text
-	button.disabled = not can_watch_ad(placement)
+		text = "Cargando"
+	hud.set_ad(placement, "Video\n" + text, can_watch_ad(placement))
 
 
 ## El temporizador solo se ve en la pelea del jefe; se pone rojo cuando queda poco.
@@ -890,8 +894,7 @@ func _update_timer_label() -> void:
 ## True si la posición de pantalla cae sobre un botón (para no golpear al tocarlo).
 func _is_over_ui(screen_position: Vector2) -> bool:
 	return hud.is_over_ui(screen_position) \
-		or pause_button.get_global_rect().has_point(screen_position) \
-		or ad_bar.get_global_rect().has_point(screen_position)
+		or pause_button.get_global_rect().has_point(screen_position)
 
 
 ## Número de daño que sale de arriba del enemigo, con un poco de desvío al azar
