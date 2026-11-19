@@ -155,7 +155,6 @@ const MAIN_MENU_SCENE := "res://Escenas/MainMenu.tscn"
 @onready var enemy_spawn: Node3D = $Showcase
 @onready var pollito: Node3D = $Pollito
 @onready var hud: Hud = $HUD
-@onready var pause_button: Button = %PauseButton
 
 ## Fase actual (empieza en 1).
 var stage := 1
@@ -202,7 +201,7 @@ func _ready() -> void:
 	hud.building_buy_requested.connect(_on_building_buy_requested)
 	hud.minigame_requested.connect(_on_minigame_pressed)
 	hud.prestige_requested.connect(_on_prestige_button_pressed)
-	pause_button.pressed.connect(_on_pause_pressed)
+	hud.pause_requested.connect(_on_pause_pressed)
 	hud.ad_requested.connect(_on_ad_requested)
 	energy =Energy.new(max_energy, energy_minutes_per_point * 60.0)
 	prestige = Prestige.new(prestige_min_stage, gems_per_stage)
@@ -839,6 +838,13 @@ func _update_hud() -> void:
 			roundi((get_ring_multiplier(ring_level + 1) - 1.0) * 100.0)],
 		"%s oro" % format_number(ring_cost), gold >= ring_cost)
 
+	# Punto rojo en las pestañas cerradas cuando hay algo para comprar ahí.
+	hud.set_tab_alert("upgrades", gold >= cost or gold >= ring_cost)
+	var can_buy_prestige_upgrade := false
+	for id in Prestige.UPGRADES:
+		can_buy_prestige_upgrade = can_buy_prestige_upgrade or prestige.can_buy(id)
+	hud.set_tab_alert("prestige", can_buy_prestige_upgrade)
+
 	# Pestañas con desbloqueo progresivo: bloqueadas dicen cuándo se abren.
 	if is_minigames_unlocked():
 		hud.set_tab_state("minigames", "Minijuegos", false)
@@ -893,8 +899,7 @@ func _update_timer_label() -> void:
 
 ## True si la posición de pantalla cae sobre un botón (para no golpear al tocarlo).
 func _is_over_ui(screen_position: Vector2) -> bool:
-	return hud.is_over_ui(screen_position) \
-		or pause_button.get_global_rect().has_point(screen_position)
+	return hud.is_over_ui(screen_position)
 
 
 ## Número de daño que sale de arriba del enemigo, con un poco de desvío al azar

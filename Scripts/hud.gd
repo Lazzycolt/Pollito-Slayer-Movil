@@ -19,8 +19,10 @@ extends CanvasLayer
 ## A la derecha, debajo de la barra de arriba: los botones redondos de video (violetas, para
 ## que se note que son anuncios opcionales), con el premio o la cuenta regresiva del cooldown.
 ##
-## La pausa todavía es un nodo de Principal.tscn (se cambia en la parte 5). La barra de
-## arriba le deja libre la esquina (PAUSE_BUTTON_SPACE).
+## Arriba a la derecha, el botón de pausa con un engranaje (abre la pausa: Continuar,
+## Opciones, Salir al menú). La barra de arriba le deja libre la esquina (PAUSE_BUTTON_SPACE).
+##
+## Punto rojo en una pestaña cerrada cuando hay algo para comprar ahí (set_tab_alert()).
 ##
 ## El panel tiene un alto máximo para no tapar al pollito ni a los enemigos: en la
 ## resolución base (720 x 1280) la pelea ocupa más o menos de y = 590 a y = 800.
@@ -33,6 +35,10 @@ signal minigame_requested
 signal prestige_requested
 ## Tocaron un botón de video ("gold" u "energy").
 signal ad_requested(placement: String)
+## Tocaron el botón de pausa (engranaje).
+signal pause_requested
+
+const GEAR_ICON := preload("res://Assets/UI/Icons/gear.svg")
 
 const TAB_UPGRADES := "upgrades"
 const TAB_MINIGAMES := "minigames"
@@ -65,8 +71,11 @@ const COLOR_AD := Color("6e45c9")
 const AD_BUTTON_SIZE := 104.0
 const AD_COLUMN_TOP := 262.0
 
-## Ancho que la primera fila de arriba deja libre a la derecha para el botón de pausa.
-const PAUSE_BUTTON_SPACE := 150.0
+## Botón de pausa (cuadrado) y ancho que la primera fila de arriba le deja libre a la derecha.
+const PAUSE_BUTTON_SIZE := 76.0
+const PAUSE_BUTTON_SPACE := PAUSE_BUTTON_SIZE + 16.0
+## Punto rojo de "hay algo para comprar" en las pestañas.
+const ALERT_DOT_SIZE := 22.0
 ## Puntitos de progreso de la fase: tamaño de una pelea y del jefe (el último, cuadrado).
 const DOT_SIZE := 16.0
 const BOSS_DOT_SIZE := 24.0
@@ -86,6 +95,10 @@ var _timer_warning := false
 var _ad_column: VBoxContainer
 ## Por cada video ("gold", "energy"): su botón.
 var _ad_buttons := {}
+var _pause_button: Button
+## Por cada pestaña: su punto rojo y si hay algo para comprar ahí.
+var _alert_dots := {}
+var _tab_alerts := {}
 
 ## Pestaña abierta ("" = panel cerrado). Arranca en Mejoras para que se vean los edificios.
 var _open_tab := TAB_UPGRADES
@@ -108,6 +121,7 @@ var _locked_message: Label
 
 func _ready() -> void:
 	_build_top_area()
+	_build_pause_button()
 	_build_ad_column()
 	_build_bottom_area()
 	_show_tab(_open_tab)
@@ -203,12 +217,28 @@ func is_tab_locked(tab: String) -> bool:
 	return _locked_messages.has(tab)
 
 
+## Prende o apaga el punto rojo de una pestaña ("hay algo para comprar").
+## Solo se ve con la pestaña cerrada: abierta, ya se ven los botones de compra.
+func set_tab_alert(tab: String, alert: bool) -> void:
+	if _tab_alerts.get(tab, false) == alert:
+		return
+	_tab_alerts[tab] = alert
+	_refresh_alert_dots()
+
+
+func _refresh_alert_dots() -> void:
+	for tab in _alert_dots:
+		_alert_dots[tab].visible = _tab_alerts.get(tab, false) and tab != _open_tab \
+			and not is_tab_locked(tab)
+
+
 ## True si la posición de pantalla cae sobre la barra o el panel abierto
 ## (para que tocar ahí no cuente como golpe).
 func is_over_ui(screen_position: Vector2) -> bool:
 	if not visible:
 		return false
-	if _tab_bar.get_global_rect().has_point(screen_position):
+	if _tab_bar.get_global_rect().has_point(screen_position) \
+			or _pause_button.get_global_rect().has_point(screen_position):
 		return true
 	for button in _ad_buttons.values():
 		if button.get_global_rect().has_point(screen_position):
@@ -250,6 +280,7 @@ func _show_tab(tab: String) -> void:
 			color = COLOR_DISABLED
 			font_color = COLOR_DARK_SOFT
 		_style_button(_tab_buttons[button_tab], color, font_color, 16)
+	_refresh_alert_dots()
 
 
 func _set_timer_warning(warning: bool) -> void:
@@ -346,6 +377,24 @@ func _build_top_area() -> void:
 	_timer_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_timer_panel.add_child(_timer_label)
 	_timer_panel.visible = false
+
+
+## Botón de pausa: cuadrado blanco con el engranaje, arriba a la derecha.
+func _build_pause_button() -> void:
+	_pause_button = Button.new()
+	_pause_button.name = "PauseButton"
+	_pause_button.focus_mode = Control.FOCUS_NONE
+	_pause_button.icon = GEAR_ICON
+	_pause_button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause_button.tooltip_text = "Menú"
+	_pause_button.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_pause_button.offset_left = -16.0 - PAUSE_BUTTON_SIZE
+	_pause_button.offset_right = -16.0
+	_pause_button.offset_top = 16.0
+	_pause_button.offset_bottom = 16.0 + PAUSE_BUTTON_SIZE
+	_style_button(_pause_button, COLOR_WHITE, COLOR_DARK, 16)
+	_pause_button.pressed.connect(func() -> void: pause_requested.emit())
+	add_child(_pause_button)
 
 
 ## Columna de botones redondos de video, a la derecha.
@@ -466,6 +515,19 @@ func _add_tab(parent: Control, tab: String, text: String) -> void:
 	parent.add_child(button)
 	_tab_buttons[tab] = button
 	_tab_names[tab] = text
+
+	# Punto rojo en la esquina de arriba a la derecha de la pestaña (empieza apagado).
+	var dot := Panel.new()
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dot.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	dot.offset_left = -8.0 - ALERT_DOT_SIZE
+	dot.offset_right = -8.0
+	dot.offset_top = 6.0
+	dot.offset_bottom = 6.0 + ALERT_DOT_SIZE
+	dot.add_theme_stylebox_override("panel", _make_box(COLOR_RED, int(ALERT_DOT_SIZE / 2.0), 0, true))
+	dot.visible = false
+	button.add_child(dot)
+	_alert_dots[tab] = dot
 
 
 func _add_page(tab: String, title: String) -> VBoxContainer:
