@@ -541,10 +541,16 @@ func is_minigame_active() -> bool:
 	return minigame != null
 
 
+## Los minijuegos se desbloquean al vencer al primer jefe (pasar a la fase 2) y quedan
+## desbloqueados después de un prestigio. No se guarda aparte: sale de la fase y del prestigio.
+func is_minigames_unlocked() -> bool:
+	return stage > 1 or prestige.count > 0
+
+
 ## Se puede abrir el minijuego si alcanza la energía y hay una pelea en curso (no en la
 ## pausa entre un grupo y el siguiente, para que no aparezcan enemigos a mitad del minijuego).
 func can_start_minigame() -> bool:
-	return not is_minigame_active() and not enemies.is_empty() \
+	return is_minigames_unlocked() and not is_minigame_active() and not enemies.is_empty() \
 		and energy.current >= minigame_energy_cost
 
 
@@ -609,8 +615,14 @@ func can_prestige() -> bool:
 	return prestige.can_prestige(stage) and not enemies.is_empty()
 
 
+## La pestaña Prestigio se desbloquea al llegar a la fase mínima y queda desbloqueada después
+## del primer prestigio (al volver a la fase 1 hay que poder gastar las gemas).
+func is_prestige_unlocked() -> bool:
+	return stage >= prestige.min_stage or prestige.count > 0
+
+
 func _on_prestige_button_pressed() -> void:
-	if is_combat_paused():
+	if is_combat_paused() or not is_prestige_unlocked():
 		return
 	prestige_menu = PrestigeMenu.new()
 	add_child(prestige_menu)
@@ -832,13 +844,23 @@ func _update_hud() -> void:
 			roundi((get_ring_multiplier(ring_level + 1) - 1.0) * 100.0)],
 		"%s oro" % format_number(ring_cost), gold >= ring_cost)
 
-	# Pestaña de prestigio: gemas que se tienen y, si ya se puede, cuántas se ganarían.
+	# Pestañas con desbloqueo progresivo: bloqueadas dicen cuándo se abren.
+	if is_minigames_unlocked():
+		hud.set_tab_state("minigames", "Minijuegos", false)
+	else:
+		hud.set_tab_state("minigames", "Minijuegos\nTras el jefe", true,
+			"Vencé al primer jefe para desbloquear los minijuegos. Dan oro a cambio de energía.")
+	# Prestigio: gemas que se tienen y, si ya se puede, cuántas se ganarían.
 	# (Hasta que las gemas pasen a la barra de arriba, en la parte 3 del HUD nuevo.)
-	var prestige_text := "Prestigio\n%d gema%s" % [prestige.gems, "" if prestige.gems == 1 else "s"]
-	var gems_on_prestige := prestige.get_gems_for_stage(stage)
-	if gems_on_prestige > 0:
-		prestige_text += " (+%d)" % gems_on_prestige
-	hud.set_prestige_text(prestige_text)
+	if is_prestige_unlocked():
+		var prestige_text := "Prestigio\n%d gema%s" % [prestige.gems, "" if prestige.gems == 1 else "s"]
+		var gems_on_prestige := prestige.get_gems_for_stage(stage)
+		if gems_on_prestige > 0:
+			prestige_text += " (+%d)" % gems_on_prestige
+		hud.set_tab_state("prestige", prestige_text, false)
+	else:
+		hud.set_tab_state("prestige", "Prestigio\nFase %d" % prestige.min_stage, true,
+			"Llegá a la fase %d para desbloquear el prestigio: volvés a la fase 1 a cambio de gemas para mejoras permanentes." % prestige.min_stage)
 	_update_timer_label()
 	_update_energy_ui()
 

@@ -4,11 +4,14 @@ extends CanvasLayer
 ## que se abre arriba de ella (variante B de la maqueta, decidido en NOTAS el 19/11).
 ##
 ## Tocar una pestaña abre su panel; tocar la pestaña que ya está abierta cierra el panel
-## (queda solo la barra y se ve más la pelea). La pestaña Prestigio no tiene panel por
-## ahora: abre el menú de prestigio de siempre.
+## (queda solo la barra y se ve más la pelea). La pestaña Prestigio no tiene panel: abre el
+## menú de prestigio de siempre (no entra en el panel, tiene 5 mejoras).
+##
+## Pestañas bloqueadas (desbloqueo progresivo): se ven grises y al tocarlas el panel
+## explica cómo se desbloquean. principal.gd decide cuándo, con set_tab_state().
 ##
 ## Como PrestigeMenu, el HUD no compra nada: avisa con señales y principal.gd decide.
-## principal.gd le pasa los textos con set_building(), set_minigame() y set_prestige_text().
+## principal.gd le pasa los textos con set_building(), set_minigame() y set_tab_state().
 ## La barra de arriba (oro, vida, fase), los videos y la pausa todavía son nodos de
 ## Principal.tscn; se pasan acá en las partes siguientes.
 ##
@@ -24,6 +27,9 @@ signal prestige_requested
 
 const TAB_UPGRADES := "upgrades"
 const TAB_MINIGAMES := "minigames"
+const TAB_PRESTIGE := "prestige"
+## Página que explica cómo se desbloquea una pestaña bloqueada.
+const PAGE_LOCKED := "locked"
 
 ## Alto de la barra de pestañas y del panel (resolución base 720 x 1280).
 const TAB_BAR_HEIGHT := 110.0
@@ -46,12 +52,17 @@ var _tab_bar: PanelContainer
 var _panel: PanelContainer
 ## Por cada pestaña con panel: su página (un VBoxContainer dentro del panel).
 var _pages := {}
-## Por cada pestaña: su botón.
+## Por cada pestaña: su botón y su nombre (el texto del botón puede cambiar, p. ej. las gemas).
 var _tab_buttons := {}
+var _tab_names := {}
 ## Por cada edificio: {"title": Label, "detail": Label, "button": Button}.
 var _rows := {}
 ## Fila del combo de swipes: {"title": Label, "detail": Label, "button": Button}.
 var _minigame_row := {}
+## Por cada pestaña bloqueada: el texto que explica cómo se desbloquea.
+var _locked_messages := {}
+var _locked_title: Label
+var _locked_message: Label
 
 
 func _ready() -> void:
@@ -76,8 +87,22 @@ func set_minigame(detail: String, can_play: bool) -> void:
 	_minigame_row.button.disabled = not can_play
 
 
-func set_prestige_text(text: String) -> void:
-	_tab_buttons["prestige"].text = text
+## Texto de una pestaña y si está bloqueada. "locked_message" explica cómo se desbloquea
+## (se muestra en el panel al tocarla mientras está bloqueada).
+func set_tab_state(tab: String, text: String, locked: bool, locked_message := "") -> void:
+	_tab_buttons[tab].text = text
+	var was_locked := _locked_messages.has(tab)
+	if locked:
+		_locked_messages[tab] = locked_message
+	else:
+		_locked_messages.erase(tab)
+	if was_locked != locked:
+		# Si estaba abierta, se cambia de la explicación a la página de verdad (o al revés).
+		_show_tab(_open_tab)
+
+
+func is_tab_locked(tab: String) -> bool:
+	return _locked_messages.has(tab)
 
 
 ## True si la posición de pantalla cae sobre la barra o el panel abierto
@@ -94,7 +119,7 @@ func is_over_ui(screen_position: Vector2) -> bool:
 
 func _on_tab_pressed(tab: String) -> void:
 	AudioManager.play_sfx("tick")
-	if tab == "prestige":
+	if tab == TAB_PRESTIGE and not is_tab_locked(tab):
 		prestige_requested.emit()
 		return
 	# La pestaña abierta se cierra; cualquier otra se abre.
@@ -102,14 +127,28 @@ func _on_tab_pressed(tab: String) -> void:
 
 
 func _show_tab(tab: String) -> void:
+	# Prestigio solo tiene página mientras está bloqueado (la explicación); desbloqueado, el
+	# panel se cierra (pasa si se desbloquea justo con la explicación abierta).
+	if tab == TAB_PRESTIGE and not is_tab_locked(tab):
+		tab = ""
 	_open_tab = tab
 	_panel.visible = tab != ""
-	for page_tab in _pages:
-		_pages[page_tab].visible = page_tab == tab
+	var page := PAGE_LOCKED if is_tab_locked(tab) else tab
+	if page == PAGE_LOCKED:
+		_locked_title.text = _tab_names[tab]
+		_locked_message.text = _locked_messages[tab]
+	for page_name in _pages:
+		_pages[page_name].visible = page_name == page
 	for button_tab in _tab_buttons:
-		var is_open: bool = button_tab == tab
-		_style_button(_tab_buttons[button_tab], COLOR_ORANGE if is_open else COLOR_DARK_SOFT,
-			COLOR_DARK if is_open else COLOR_WHITE, 16)
+		var color := COLOR_DARK_SOFT
+		var font_color := COLOR_WHITE
+		if button_tab == tab:
+			color = COLOR_ORANGE
+			font_color = COLOR_DARK
+		elif is_tab_locked(button_tab):
+			color = COLOR_DISABLED
+			font_color = COLOR_DARK_SOFT
+		_style_button(_tab_buttons[button_tab], color, font_color, 16)
 
 
 # ---------------------------------------------------------------- armado de la interfaz
@@ -129,7 +168,7 @@ func _build_bottom_area() -> void:
 	_tab_bar.add_child(tabs)
 	_add_tab(tabs, TAB_UPGRADES, "Mejoras")
 	_add_tab(tabs, TAB_MINIGAMES, "Minijuegos")
-	_add_tab(tabs, "prestige", "Prestigio")
+	_add_tab(tabs, TAB_PRESTIGE, "Prestigio")
 
 	# Panel que se abre arriba de la barra.
 	_panel = PanelContainer.new()
@@ -154,6 +193,13 @@ func _build_bottom_area() -> void:
 	_minigame_row.title.text = "Combo de swipes"
 	_minigame_row.button.text = "Jugar"
 
+	# Explicación de las pestañas bloqueadas (el título y el texto se cambian al abrirla).
+	var locked := _add_page(PAGE_LOCKED, "")
+	_locked_title = locked.get_child(0)
+	_locked_message = _make_label("", 26)
+	_locked_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	locked.add_child(_locked_message)
+
 
 func _add_tab(parent: Control, tab: String, text: String) -> void:
 	var button := Button.new()
@@ -164,6 +210,7 @@ func _add_tab(parent: Control, tab: String, text: String) -> void:
 	button.pressed.connect(_on_tab_pressed.bind(tab))
 	parent.add_child(button)
 	_tab_buttons[tab] = button
+	_tab_names[tab] = text
 
 
 func _add_page(tab: String, title: String) -> VBoxContainer:
