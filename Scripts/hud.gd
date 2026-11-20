@@ -26,6 +26,9 @@ extends CanvasLayer
 ##
 ## Intro del jefe: show_boss_banner() cruza la pantalla con un cartel con el nombre del jefe.
 ##
+## Fase nueva: show_stage_banner() muestra "¡Fase N!" la primera vez que se llega a una fase.
+## Prestigio: play_prestige() hace un destello, muestra las gemas ganadas y las hace volar.
+##
 ## Monedas: drop_coins() deja monedas en la arena donde murió un enemigo y collect_coins()
 ## las hace volar al contador de oro, una atrás de otra (avisa cada llegada con coin_collected).
 ## Son solo visuales: principal.gd ya sumó el oro y va mostrando el contador a medida que llegan.
@@ -87,6 +90,7 @@ const COLOR_WHITE := Color(1, 1, 1)
 const COLOR_YELLOW := Color("ffc93c")
 const COLOR_RED := Color("e5484d")
 const COLOR_HEALTH_BG := Color("5a2b2b")
+const COLOR_GEM := Color("2bb3b1")
 
 ## Botones redondos de video: diámetro y dónde empieza la columna (debajo de la barra de
 ## arriba y por encima de la pelea, que arranca más o menos en y = 590).
@@ -109,6 +113,11 @@ const BOSS_BANNER_IN := 0.25
 const BOSS_BANNER_HOLD := 0.6
 const BOSS_BANNER_OUT := 0.2
 
+## Cartel de fase nueva y del prestigio: altura del centro (fracción de la pantalla).
+const CENTER_BANNER_Y := 0.33
+## Cuántas gemas vuelan como máximo en el prestigio (son solo visuales).
+const PRESTIGE_MAX_FLYING_GEMS := 12
+
 ## Monedas que caen y vuelan al contador (drop_coins y collect_coins).
 const COIN_SIZE := 40.0
 ## Segundos que tarda una moneda en caer a la arena y en volar al contador.
@@ -117,8 +126,8 @@ const COIN_FLY_TIME := 0.5
 ## Espera antes de que salga la primera (para que se vean en la arena) y entre una y otra.
 const COIN_COLLECT_DELAY := 0.3
 const COIN_STAGGER := 0.05
-## Lo que crece el ícono de la moneda de arriba cuando llega una.
-const GOLD_ICON_PUNCH := 1.3
+## Lo que crece un ícono de arriba (moneda, gema) cuando le llega algo volando.
+const ICON_PUNCH := 1.3
 
 ## Puntitos de progreso de la fase: tamaño de una pelea y del jefe (el último, cuadrado).
 const DOT_SIZE := 16.0
@@ -128,7 +137,7 @@ var _stage_label: Label
 var _dots_box: HBoxContainer
 var _gold_label: Label
 var _gold_icon: TextureRect
-var _gold_icon_tween: Tween
+var _gems_icon: TextureRect
 ## Monedas en la arena que todavía no salieron volando.
 var _ground_coins: Array[TextureRect] = []
 var _gems_label: Label
@@ -234,6 +243,98 @@ func show_boss_banner(boss_name: String) -> float:
 	return BOSS_BANNER_IN + BOSS_BANNER_HOLD + BOSS_BANNER_OUT
 
 
+## Fase nueva. El texto "Fase N" de arriba siempre late; si es la primera vez que se llega
+## a esta fase ("is_record"), además aparece "¡Fase N!" grande en el centro con un rebote y
+## "Nuevo récord" abajo. Las fases ya conocidas no muestran el cartel: después de un
+## prestigio se pasan rápido y el cartel tardaría más que la fase.
+func show_stage_banner(stage: int, is_record: bool) -> void:
+	_punch_icon(_stage_label, 1.4)
+	if not is_record:
+		return
+	var banner := _make_center_banner(140.0)
+	var title := _make_outlined_label("¡Fase %d!" % stage, 84, COLOR_ORANGE)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner.add_child(title)
+	var subtitle := _make_outlined_label("Nuevo récord", 32, COLOR_WHITE)
+	subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner.add_child(subtitle)
+	_pop_banner(banner, 0.8)
+
+
+## Prestigio: destello blanco en toda la pantalla, cartel "¡Prestigio!" con las gemas
+## ganadas y gemas que vuelan del cartel al contador de gemas de arriba.
+func play_prestige(gems_won: int) -> void:
+	var screen := get_viewport().get_visible_rect().size
+	var flash := ColorRect.new()
+	flash.color = Color(1, 1, 1, 0.9)
+	flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(flash)
+	var flash_tween := flash.create_tween()
+	flash_tween.tween_property(flash, "color:a", 0.0, 0.6).set_ease(Tween.EASE_OUT)
+	flash_tween.tween_callback(flash.queue_free)
+
+	var banner := _make_center_banner(200.0)
+	var title := _make_outlined_label("¡Prestigio!", 88, COLOR_GEM)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	banner.add_child(title)
+	var reward := HBoxContainer.new()
+	reward.alignment = BoxContainer.ALIGNMENT_CENTER
+	reward.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	reward.add_theme_constant_override("separation", 10)
+	banner.add_child(reward)
+	reward.add_child(_make_icon(GEM_ICON, 56))
+	reward.add_child(_make_outlined_label(
+		"+%d gema%s" % [gems_won, "" if gems_won == 1 else "s"], 46, COLOR_WHITE))
+	_pop_banner(banner, 1.3)
+
+	# Gemas volando al contador, una atrás de otra, cuando el cartel ya se ve.
+	var start := Vector2(screen.x * 0.5, screen.y * CENTER_BANNER_Y)
+	var count := clampi(gems_won, 3, PRESTIGE_MAX_FLYING_GEMS)
+	for i in count:
+		get_tree().create_timer(0.5 + i * 0.08).timeout.connect(_fly_gem.bind(start))
+
+
+func _fly_gem(start: Vector2) -> void:
+	var gem := _make_icon(GEM_ICON, 44)
+	gem.size = Vector2(44, 44)
+	gem.position = start - gem.size * 0.5 + Vector2(randf_range(-80, 80), randf_range(-30, 30))
+	add_child(gem)
+	var arrive := func() -> void:
+		_punch_icon(_gems_icon)
+		AudioManager.play_sfx("tick", 0.15, -8.0)
+	_fly_to(_icon_center(_gems_icon), gem, 0.6, arrive)
+
+
+## Contenedor centrado a lo ancho de la pantalla para los carteles de fase y prestigio.
+## No recibe toques. Queda debajo del consejo del tutorial.
+func _make_center_banner(height: float) -> VBoxContainer:
+	var screen := get_viewport().get_visible_rect().size
+	var banner := VBoxContainer.new()
+	banner.alignment = BoxContainer.ALIGNMENT_CENTER
+	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	banner.add_theme_constant_override("separation", -8)
+	banner.size = Vector2(screen.x, height)
+	banner.position = Vector2(0, screen.y * CENTER_BANNER_Y - height * 0.5)
+	banner.pivot_offset = banner.size * 0.5
+	add_child(banner)
+	move_child(banner, _tip.get_index())
+	return banner
+
+
+## Entrada con rebote (crece desde chico), se queda "hold" segundos y se va subiendo y
+## desvaneciéndose. Después se borra.
+func _pop_banner(banner: Control, hold: float) -> void:
+	banner.scale = Vector2(0.3, 0.3)
+	var tween := banner.create_tween()
+	tween.tween_property(banner, "scale", Vector2.ONE, 0.35) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(hold)
+	tween.tween_property(banner, "modulate:a", 0.0, 0.35)
+	tween.parallel().tween_property(banner, "position:y", banner.position.y - 60.0, 0.35)
+	tween.tween_callback(banner.queue_free)
+
+
 ## Deja "count" monedas en la arena alrededor de "screen_position" (donde murió un enemigo):
 ## saltan un poco y caen desparramadas, hasta "spread" píxeles a los costados.
 func drop_coins(screen_position: Vector2, count: int, spread := 60.0) -> void:
@@ -280,7 +381,7 @@ func clear_coins() -> void:
 			child.queue_free()
 
 
-## Vuelo de una moneda en curva hasta el ícono de oro de arriba.
+## Vuelo de una moneda hasta el ícono de oro de arriba.
 func _fly_coin(coin: TextureRect, value: float) -> void:
 	if not is_instance_valid(coin) or coin.is_queued_for_deletion():
 		return  # se borró antes de salir (clear_coins)
@@ -288,32 +389,47 @@ func _fly_coin(coin: TextureRect, value: float) -> void:
 	if landing:
 		landing.kill()  # si todavía estaba cayendo, sale desde donde esté
 	coin.set_meta("flying", true)
-	coin.scale = Vector2.ONE
-	var start := coin.position
-	var target := _gold_icon.get_global_rect().get_center() - coin.size * 0.5
-	# Punto de control de la curva: a un costado, para que no vayan todas en línea recta.
-	var control := start.lerp(target, 0.4) + Vector2(randf_range(-160.0, 160.0), 0.0)
-	# Curva de Bézier cuadrática: de start a target, "tirada" hacia control.
-	var move_along_curve := func(t: float) -> void:
-		coin.position = start.lerp(control, t).lerp(control.lerp(target, t), t)
 	var arrive := func() -> void:
-		coin.queue_free()
-		_punch_gold_icon()
+		_punch_icon(_gold_icon)
 		AudioManager.play_sfx("tick", 0.15, -8.0)
 		coin_collected.emit(value)
-	var tween := coin.create_tween()
-	tween.tween_method(move_along_curve, 0.0, 1.0, COIN_FLY_TIME) 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	_fly_to(_icon_center(_gold_icon), coin, COIN_FLY_TIME, arrive)
+
+
+## Centro en pantalla de un ícono del HUD (adonde vuelan las monedas y las gemas).
+func _icon_center(icon: Control) -> Vector2:
+	return icon.get_global_rect().get_center()
+
+
+## Hace volar "icon" en curva hasta "target" (centro en pantalla), lo borra y llama a
+## "on_arrive". La curva se tira hacia un costado al azar, así no van todos en línea recta.
+func _fly_to(target: Vector2, icon: Control, duration: float, on_arrive: Callable) -> void:
+	icon.scale = Vector2.ONE
+	var start := icon.position
+	var end := target - icon.size * 0.5
+	var control := start.lerp(end, 0.4) + Vector2(randf_range(-160.0, 160.0), 0.0)
+	# Curva de Bézier cuadrática: de start a end, "tirada" hacia control.
+	var move_along_curve := func(t: float) -> void:
+		icon.position = start.lerp(control, t).lerp(control.lerp(end, t), t)
+	var arrive := func() -> void:
+		icon.queue_free()
+		on_arrive.call()
+	var tween := icon.create_tween()
+	tween.tween_method(move_along_curve, 0.0, 1.0, duration) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
 	tween.tween_callback(arrive)
 
 
-## La moneda de arriba crece y vuelve, como si "tragara" la moneda que llegó.
-func _punch_gold_icon() -> void:
-	if _gold_icon_tween:
-		_gold_icon_tween.kill()
-	_gold_icon.pivot_offset = _gold_icon.size * 0.5
-	_gold_icon.scale = Vector2(GOLD_ICON_PUNCH, GOLD_ICON_PUNCH)
-	_gold_icon_tween = _gold_icon.create_tween()
-	_gold_icon_tween.tween_property(_gold_icon, "scale", Vector2.ONE, 0.15) 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+## Un ícono o texto del HUD crece y vuelve, como si "tragara" lo que llegó.
+func _punch_icon(icon: Control, amount := ICON_PUNCH) -> void:
+	if icon.has_meta("punch_tween"):
+		(icon.get_meta("punch_tween") as Tween).kill()
+	icon.pivot_offset = icon.size * 0.5
+	icon.scale = Vector2(amount, amount)
+	var tween := icon.create_tween()
+	tween.tween_property(icon, "scale", Vector2.ONE, 0.2) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	icon.set_meta("punch_tween", tween)
 
 
 func set_gems(text: String) -> void:
@@ -597,6 +713,7 @@ func _build_top_area() -> void:
 	# Fila 2: gemas y energía.
 	var resources := _make_row(top, 10)
 	_gems_label = _add_pill(resources, GEM_ICON)
+	_gems_icon = _gems_label.get_parent().get_child(0)  # el ícono va antes del texto
 	_energy_label = _add_pill(resources, ENERGY_ICON)
 
 	# Fila 3: nombre del enemigo y su vida.

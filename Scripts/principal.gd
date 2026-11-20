@@ -171,6 +171,9 @@ var stage := 1
 ## Pelea dentro de la fase: de 1 a sardines_per_stage son sardinas; la siguiente es el jefe.
 var fight := 1
 var gold := 0.0
+## Fase más alta a la que se llegó alguna vez (no vuelve a 1 con el prestigio). Sirve para
+## mostrar el cartel de fase nueva solo la primera vez que se llega a cada fase.
+var best_stage := 1
 ## Oro ya sumado a "gold" que todavía viene volando en monedas: el contador muestra
 ## gold - _pending_gold y sube a medida que llegan (ver _on_coin_collected).
 var _pending_gold := 0.0
@@ -424,9 +427,21 @@ func _finish_wave() -> void:
 	_update_hud()
 
 	await get_tree().create_timer(respawn_delay).timeout
+	var previous_stage := stage
 	_advance_fight()
-	_spawn_wave()
+	if stage != previous_stage:
+		_on_stage_changed()
+	_spawn_wave()  # también guarda la partida (con best_stage ya actualizado)
 	_update_hud()
+
+
+## Se pasó a la fase siguiente: si es la primera vez que se llega, cartel "¡Fase N!".
+func _on_stage_changed() -> void:
+	var is_record := stage > best_stage
+	best_stage = maxi(best_stage, stage)
+	hud.show_stage_banner(stage, is_record)
+	if is_record:
+		AudioManager.play_sfx("upgrade", 0.0)
 
 
 ## Se acabó el tiempo del jefe: se va de la arena y se vuelve a la primera sardina de la fase.
@@ -804,8 +819,9 @@ func _on_prestige_requested() -> void:
 	_on_prestige_menu_closed()
 	AudioManager.play_sfx("upgrade", 0.0)
 	_vibrate(kill_vibration_ms)
-	_show_popup("¡Prestigio! +%d gema%s" % [reward, "" if reward == 1 else "s"],
-		Color(0.75, 0.55, 1.0), _screen_center(), 44, 1.6)
+	# Destello, cartel con las gemas ganadas y gemas que vuelan al contador (ver hud.gd).
+	hud.play_prestige(reward)
+	_shake_camera(boss_shake_strength * 1.5, 0.5)
 
 
 func _on_prestige_menu_closed() -> void:
@@ -930,6 +946,7 @@ func _watch_ad(placement: String) -> bool:
 func _save_game() -> void:
 	var data := {
 		"stage": stage,
+		"best_stage": best_stage,
 		"fight": fight,
 		"gold": gold,
 		"damage_level": damage_level,
@@ -950,6 +967,8 @@ func _load_game() -> void:
 		return
 	stage = maxi(int(data.get("stage", 1)), 1)
 	fight = clampi(int(data.get("fight", 1)), 1, sardines_per_stage + 1)
+	# Partidas de antes de guardar la fase más alta: se toma la fase actual.
+	best_stage = maxi(int(data.get("best_stage", stage)), stage)
 	gold = maxf(float(data.get("gold", 0.0)), 0.0)
 	damage_level = maxi(int(data.get("damage_level", 0)), 0)
 	ring_level = maxi(int(data.get("ring_level", 0)), 0)
