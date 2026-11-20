@@ -102,6 +102,8 @@ const PAUSE_BUTTON_SIZE := 76.0
 const PAUSE_BUTTON_SPACE := PAUSE_BUTTON_SIZE + 16.0
 ## Punto rojo de "hay algo para comprar" en las pestañas.
 const ALERT_DOT_SIZE := 22.0
+## Cuánto crece el punto rojo en el "pop" al prenderse (después vuelve a su tamaño).
+const ALERT_DOT_POP := 1.8
 ## Cartel de la intro del jefe: alto, altura del centro (fracción de la pantalla) y tiempos
 ## de entrada, de quieto y de salida en segundos.
 const BOSS_BANNER_HEIGHT := 130.0
@@ -156,6 +158,8 @@ var _pause_button: Button
 ## Por cada pestaña: su punto rojo y si hay algo para comprar ahí.
 var _alert_dots := {}
 var _tab_alerts := {}
+## Por cada pestaña: si en la última revisión alcanzaba para comprar algo ahí.
+var _tab_can_buy := {}
 ## Consejo del tutorial: cartel con texto, flecha que señala y manito (solo para "pegar").
 var _tip: PanelContainer
 var _tip_label: Label
@@ -536,13 +540,33 @@ func is_tab_locked(tab: String) -> bool:
 	return _locked_messages.has(tab)
 
 
-## Prende o apaga el punto rojo de una pestaña ("hay algo para comprar").
-## Solo se ve con la pestaña cerrada: abierta, ya se ven los botones de compra.
-func set_tab_alert(tab: String, alert: bool) -> void:
+## Punto rojo de una pestaña: avisa solo de algo NUEVO para comprar. "can_buy" dice si hoy
+## alcanza para algo de esa pestaña (principal.gd lo manda cada vez que cambia el oro).
+## - Se prende cuando pasa a alcanzar (antes no alcanzaba) y la pestaña está cerrada,
+##   con un "pop" una sola vez (no late todo el tiempo, para no distraer).
+## - Se apaga al abrir la pestaña y queda apagado aunque siga alcanzando, hasta que deje de
+##   alcanzar y vuelva a alcanzar. Así no queda prendido siempre (casi siempre alcanza
+##   para algo, y un aviso que nunca se apaga deja de avisar).
+## - También se apaga si deja de alcanzar (se gastó el oro en otra cosa).
+func set_tab_alert(tab: String, can_buy: bool) -> void:
+	var could_buy: bool = _tab_can_buy.get(tab, false)
+	_tab_can_buy[tab] = can_buy
+	if can_buy == could_buy:
+		return
+	var alert := can_buy and tab != _open_tab
 	if _tab_alerts.get(tab, false) == alert:
 		return
 	_tab_alerts[tab] = alert
 	_refresh_alert_dots()
+	if alert and _alert_dots.has(tab) and _alert_dots[tab].visible:
+		_punch_icon(_alert_dots[tab], ALERT_DOT_POP)
+
+
+## Apaga el punto rojo de una pestaña (se llama al abrirla: el aviso ya se vio).
+func _clear_tab_alert(tab: String) -> void:
+	if _tab_alerts.get(tab, false):
+		_tab_alerts[tab] = false
+		_refresh_alert_dots()
 
 
 func _refresh_alert_dots() -> void:
@@ -569,6 +593,7 @@ func is_over_ui(screen_position: Vector2) -> bool:
 
 func _on_tab_pressed(tab: String) -> void:
 	AudioManager.play_sfx("tick")
+	_clear_tab_alert(tab)
 	if tab == TAB_PRESTIGE and not is_tab_locked(tab):
 		prestige_requested.emit()
 		return
@@ -601,6 +626,7 @@ func _show_tab(tab: String) -> void:
 			variation = &"TabButtonLocked"
 		_tab_buttons[button_tab].theme_type_variation = variation
 		_tab_buttons[button_tab].icon = LOCK_ICON if is_tab_locked(button_tab) else null
+	_tab_alerts[tab] = false  # abrir la pestaña apaga su aviso (aunque la abra el código)
 	_refresh_alert_dots()
 
 

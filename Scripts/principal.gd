@@ -94,6 +94,8 @@ const MAIN_MENU_SCENE := "res://Escenas/MainMenu.tscn"
 @export var boss_shake_strength := 0.12
 @export var boss_shake_time := 0.35
 @export var boss_shake_delay := 0.25
+## Radio del anillo de polvo de la intro del jefe (metros, con zoom 1; se escala con el zoom).
+@export var boss_dust_radius := 1.3
 
 @export_group("Oro")
 ## Oro que da una sardina en la fase 1.
@@ -401,6 +403,9 @@ func _drop_coins(dead_enemy: Node3D) -> void:
 		hud.drop_coins(screen_position, boss_coins, 160.0)
 	else:
 		hud.drop_coins(screen_position, maxi(1, roundi(coins_per_wave / float(wave_size))))
+	# Un puñado de arena salta donde caen las monedas (más grande con el jefe).
+	DustPuff.spawn_sand(self, dead_enemy.global_position,
+		current_zoom * (2.0 if is_boss_fight() else 1.0))
 
 
 ## Llegó una moneda al contador: se muestra su parte del oro.
@@ -513,6 +518,9 @@ func _play_boss_intro() -> void:
 	await get_tree().create_timer(boss_shake_delay).timeout
 	_shake_camera(boss_shake_strength * current_zoom, boss_shake_time)
 	_vibrate(kill_vibration_ms)
+	# Anillo de polvo a ras del piso alrededor del jefe, como si cayera pesado.
+	if not enemies.is_empty():
+		DustPuff.spawn_ring(self, enemies.back().global_position, boss_dust_radius * current_zoom)
 
 
 ## Sacude la cámara: saltos al azar que se van achicando hasta volver al centro.
