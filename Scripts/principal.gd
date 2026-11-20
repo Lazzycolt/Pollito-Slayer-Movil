@@ -357,6 +357,7 @@ func _spawn_hit_sparks(target: Node3D, is_crit: bool, tap_position := Vector2.IN
 		toward_pollito.y = 0.0
 		at = target.global_position + Vector3.UP * 0.3 * current_zoom
 		at += toward_pollito.normalized() * 0.3 * current_zoom
+	HitFlash.spawn(self, at, current_zoom, is_crit)
 	HitSparks.spawn(self, at, current_zoom, is_crit)
 
 
