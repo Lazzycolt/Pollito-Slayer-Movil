@@ -5,6 +5,15 @@
 Trabajo para la materia **Dispositivos Móviles (Taller de Desarrollo de Videojuegos Móviles)**, UPSO, 2026.
 Autores: **Fabricio Mejías, Ignacio Gomez, Bruno Brusadin**.
 
+<p align="center">
+  <img src="Docs/Capturas/combate.jpg" width="200" alt="Combate con la pestaña Mejoras abierta">
+  <img src="Docs/Capturas/jefe.jpg" width="200" alt="Pelea contra un jefe">
+  <img src="Docs/Capturas/combo_swipes.jpg" width="200" alt="Minijuego de combo de swipes">
+  <img src="Docs/Capturas/prestigio.jpg" width="200" alt="Menú de prestigio">
+</p>
+
+Más capturas en [`Docs/Capturas/`](Docs/Capturas/).
+
 | | |
 |---|---|
 | Género | Incremental / clicker con minijuegos |

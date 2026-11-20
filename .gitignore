@@ -17,3 +17,6 @@ mono_crash.*.json
 
 # Android build template
 /android/
+
+# Archivos de bloqueo de LibreOffice (documento abierto)
+.~lock.*#
