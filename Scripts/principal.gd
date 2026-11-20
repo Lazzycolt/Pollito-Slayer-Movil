@@ -50,7 +50,8 @@ const BOSS_SCENES := [
 	preload("res://Escenas/Jefes/Orca.tscn"),
 ]
 ## Nombres que se muestran en pantalla (mismo orden que BOSS_SCENES).
-const BOSS_NAMES := ["Foca", "Manatí", "Lobo marino", "Orca"]
+## Nombres de los jefes, en el orden de BOSS_SCENES (foca, manatí, lobo marino y orca).
+const BOSS_NAMES := ["Foca Retriever", "Queen Mermati", "Oficial Javier Miguel", "Orca Nostra"]
 const SWIPE_MINIGAME_SCENE := preload("res://Escenas/Minigames/SwipeMinigame.tscn")
 ## Escena a la que se vuelve con "Salir al menú" en la pausa.
 const MAIN_MENU_SCENE := "res://Escenas/MainMenu.tscn"
@@ -88,6 +89,11 @@ const MAIN_MENU_SCENE := "res://Escenas/MainMenu.tscn"
 @export var boss_camera_zoom: Array[float] = [1.0, 1.1, 1.25, 2.8]
 ## Segundos que tarda la cámara en alejarse o volver.
 @export var camera_zoom_time := 0.8
+## Sacudida de la cámara cuando cae el jefe (intro): cuánto se mueve (metros, con zoom 1),
+## cuánto dura y cuánto espera a que el jefe termine de aparecer.
+@export var boss_shake_strength := 0.12
+@export var boss_shake_time := 0.35
+@export var boss_shake_delay := 0.25
 
 @export_group("Oro")
 ## Oro que da una sardina en la fase 1.
@@ -200,6 +206,10 @@ var _pollito_base_position := Vector3.ZERO
 var _zoom_tween: Tween
 ## Segundos que le quedan al jugador para matar al jefe (solo cuenta en la pelea del jefe).
 var boss_time_left := 0.0
+## Segundos que le quedan a la intro del jefe (el cartel "¡JEFE!"): mientras tanto el
+## temporizador no corre, así no se pierde tiempo leyendo.
+var _boss_intro_left := 0.0
+var _shake_tween: Tween
 ## Último segundo del temporizador que hizo "tic" (para sonar una sola vez por segundo).
 var _last_tick_second := -1
 
@@ -265,6 +275,9 @@ func _process(delta: float) -> void:
 	if is_combat_paused():
 		return
 	if not is_boss_fight() or enemies.is_empty():
+		return
+	if _boss_intro_left > 0.0:
+		_boss_intro_left -= delta
 		return
 	boss_time_left = maxf(boss_time_left - delta, 0.0)
 	_update_timer_label()
@@ -471,9 +484,38 @@ func _spawn_wave() -> void:
 	# Sonido de entrada y tema musical según quién aparece.
 	if is_boss_fight():
 		AudioManager.play_sfx("boss_appear", 0.0)
+		_play_boss_intro()
 	else:
 		AudioManager.play_sfx("appear")
 	_play_fight_music()
+
+
+## Intro del jefe: cartel "¡JEFE!" con el nombre y, cuando termina de aparecer, una
+## sacudida corta de la cámara, como si cayera con fuerza. Es corta (un segundo) porque
+## después de cada prestigio se ven muchos jefes seguidos.
+func _play_boss_intro() -> void:
+	_boss_intro_left = hud.show_boss_banner(BOSS_NAMES[_boss_index()])
+	await get_tree().create_timer(boss_shake_delay).timeout
+	_shake_camera(boss_shake_strength * current_zoom, boss_shake_time)
+	_vibrate(kill_vibration_ms)
+
+
+## Sacude la cámara: saltos al azar que se van achicando hasta volver al centro.
+## Usa h_offset y v_offset (corren la imagen sin mover la cámara), así no choca con el
+## Tween del zoom, que mueve la posición.
+func _shake_camera(strength: float, duration: float) -> void:
+	if _shake_tween:
+		_shake_tween.kill()
+	_shake_tween = create_tween()
+	var steps := 8
+	for i in steps:
+		var fade := 1.0 - float(i) / steps
+		_shake_tween.tween_property(camera, "h_offset", randf_range(-1.0, 1.0) * strength * fade,
+			duration / steps)
+		_shake_tween.parallel().tween_property(camera, "v_offset",
+			randf_range(-1.0, 1.0) * strength * fade, duration / steps)
+	_shake_tween.tween_property(camera, "h_offset", 0.0, 0.05)
+	_shake_tween.parallel().tween_property(camera, "v_offset", 0.0, 0.05)
 
 
 ## Tema musical de la pelea actual: "boss" con el jefe y "battle" con las sardinas.

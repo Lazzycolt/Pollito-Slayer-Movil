@@ -24,6 +24,8 @@ extends CanvasLayer
 ##
 ## Punto rojo en una pestaña cerrada cuando hay algo para comprar ahí (set_tab_alert()).
 ##
+## Intro del jefe: show_boss_banner() cruza la pantalla con un cartel con el nombre del jefe.
+##
 ## Monedas: drop_coins() deja monedas en la arena donde murió un enemigo y collect_coins()
 ## las hace volar al contador de oro, una atrás de otra (avisa cada llegada con coin_collected).
 ## Son solo visuales: principal.gd ya sumó el oro y va mostrando el contador a medida que llegan.
@@ -96,6 +98,17 @@ const PAUSE_BUTTON_SIZE := 76.0
 const PAUSE_BUTTON_SPACE := PAUSE_BUTTON_SIZE + 16.0
 ## Punto rojo de "hay algo para comprar" en las pestañas.
 const ALERT_DOT_SIZE := 22.0
+## Cartel de la intro del jefe: alto, altura del centro (fracción de la pantalla) y tiempos
+## de entrada, de quieto y de salida en segundos.
+const BOSS_BANNER_HEIGHT := 130.0
+## Tamaño de la letra del nombre; si no entra en el ancho se achica hasta BOSS_NAME_MIN_SIZE.
+const BOSS_NAME_MAX_SIZE := 72
+const BOSS_NAME_MIN_SIZE := 40
+const BOSS_BANNER_CENTER_Y := 0.3
+const BOSS_BANNER_IN := 0.25
+const BOSS_BANNER_HOLD := 0.6
+const BOSS_BANNER_OUT := 0.2
+
 ## Monedas que caen y vuelan al contador (drop_coins y collect_coins).
 const COIN_SIZE := 40.0
 ## Segundos que tarda una moneda en caer a la arena y en volar al contador.
@@ -182,6 +195,43 @@ func _process(_delta: float) -> void:
 
 func set_gold(text: String) -> void:
 	_gold_label.text = text
+
+
+## Cartel de la intro del jefe: una franja oscura entra desde la izquierda con el nombre del
+## jefe en grande, se queda un momento y sale por la derecha. No recibe toques (se puede pegar
+## mientras pasa). Devuelve cuántos segundos dura, para no descontar el tiempo del jefe.
+func show_boss_banner(boss_name: String) -> float:
+	var screen := get_viewport().get_visible_rect().size
+	var band := PanelContainer.new()
+	band.name = "BossBanner"
+	band.theme_type_variation = &"TabBarPanel"
+	band.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	band.custom_minimum_size = Vector2(screen.x, BOSS_BANNER_HEIGHT)
+	band.size = band.custom_minimum_size
+	band.position = Vector2(-screen.x, screen.y * BOSS_BANNER_CENTER_Y - BOSS_BANNER_HEIGHT * 0.5)
+	add_child(band)
+	move_child(band, _tip.get_index())  # debajo del consejo del tutorial
+
+	var title := _make_outlined_label(boss_name, BOSS_NAME_MAX_SIZE, COLOR_ORANGE)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	band.add_child(title)
+	# Los nombres largos ("Oficial Javier Miguel") no entran a 72: se achica la letra de a
+	# 2 puntos hasta que entre en el ancho, dejando un margen a los costados.
+	var font := title.get_theme_font("font")
+	var font_size := BOSS_NAME_MAX_SIZE
+	var max_width := screen.x - 80.0
+	while font_size > BOSS_NAME_MIN_SIZE \
+			and font.get_string_size(boss_name, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x > max_width:
+		font_size -= 2
+	title.add_theme_font_size_override("font_size", font_size)
+
+	var tween := band.create_tween()
+	tween.tween_property(band, "position:x", 0.0, BOSS_BANNER_IN) 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tween.tween_interval(BOSS_BANNER_HOLD)
+	tween.tween_property(band, "position:x", screen.x, BOSS_BANNER_OUT) 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_callback(band.queue_free)
+	return BOSS_BANNER_IN + BOSS_BANNER_HOLD + BOSS_BANNER_OUT
 
 
 ## Deja "count" monedas en la arena alrededor de "screen_position" (donde murió un enemigo):
