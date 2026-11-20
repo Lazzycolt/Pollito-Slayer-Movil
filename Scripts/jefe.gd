@@ -11,8 +11,10 @@ signal died
 @export var initial_animation := "idle"
 ## Segundos de mezcla al pasar de una animación a otra.
 @export var blend_time := 0.15
-## Cuánto se aplasta al recibir un golpe (0,15 = 15 %).
-@export var hit_squash := 0.15
+## Cuánto se aplasta al recibir un golpe (0,25 = 25 %).
+@export var hit_squash := 0.25
+## En el golpe crítico se aplasta esta cantidad de veces más.
+@export var crit_squash_multiplier := 1.6
 ## Gravedad del vuelo de launch() (metros por segundo al cuadrado).
 @export var launch_gravity := 14.0
 ## Segundos que dura el vuelo antes de emitir "died".
@@ -77,14 +79,23 @@ func launch(direction: Vector3, speed: float = 9.0) -> void:
 	died.emit()
 
 
-## Reacción al golpe: se aplasta (más ancho y más bajo) y rebota a su tamaño normal.
-func hit() -> void:
+## Reacción al golpe, como una pelota de goma, en tres tiempos:
+## 1. se aplasta de golpe (más ancho y más bajo),
+## 2. rebota estirándose (más fino y más alto, la mitad de lo que se aplastó),
+## 3. vuelve a su forma con un pequeño rebote.
+## En el crítico se aplasta más ("crit_squash_multiplier" veces).
+func hit(is_crit := false) -> void:
 	if is_dead:
 		return
 	_reset_scale()
-	scale = _base_scale * Vector3(1.0 + hit_squash, 1.0 - hit_squash, 1.0 + hit_squash)
+	var amount := hit_squash * (crit_squash_multiplier if is_crit else 1.0)
+	scale = _base_scale * Vector3(1.0 + amount, 1.0 - amount, 1.0 + amount)
+	var stretch := amount * 0.5
 	_scale_tween = create_tween()
-	_scale_tween.tween_property(self, "scale", _base_scale, 0.18) \
+	_scale_tween.tween_property(self, "scale",
+			_base_scale * Vector3(1.0 - stretch, 1.0 + stretch, 1.0 - stretch), 0.07) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_scale_tween.tween_property(self, "scale", _base_scale, 0.16) \
 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 

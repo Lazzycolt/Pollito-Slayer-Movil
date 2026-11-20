@@ -338,7 +338,7 @@ func _attack(tap_position := Vector2.INF) -> void:
 		damage *= crit_damage_multiplier
 	enemy_health = maxf(enemy_health - damage, 0.0)
 	var target: Node3D = enemies.back()  # siempre se le pega a la que va a salir volando
-	target.hit()
+	target.hit(is_crit)
 	_spawn_hit_sparks(target, is_crit, tap_position)
 	AudioManager.play_sfx("hit")
 	_show_damage_number(damage, target, is_crit)
