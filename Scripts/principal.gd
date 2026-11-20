@@ -288,20 +288,26 @@ func _unhandled_input(event: InputEvent) -> void:
 	if is_combat_paused():
 		return
 	var is_tap := false
+	# Dónde se tocó (para que las estrellitas salgan debajo del dedo); la barra espaciadora
+	# no tiene posición, así que ahí salen de la sardina.
+	var tap_position := Vector2.INF
 	if event is InputEventScreenTouch and event.pressed:
 		is_tap = not _is_over_ui(event.position)
+		tap_position = event.position
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		is_tap = not _is_over_ui(event.position)
+		tap_position = event.position
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_SPACE:
 		is_tap = true
 	if is_tap:
 		get_viewport().set_input_as_handled()
-		_attack()
+		_attack(tap_position)
 
 
 # ---------------------------------------------------------------- combate
 
-func _attack() -> void:
+## "tap_position" es el punto de la pantalla que se tocó (Vector2.INF si fue con el teclado).
+func _attack(tap_position := Vector2.INF) -> void:
 	pollito.punch()
 	if enemies.is_empty():
 		return  # el golpe se ve igual, pero no hay a quién pegarle
@@ -317,6 +323,7 @@ func _attack() -> void:
 	enemy_health = maxf(enemy_health - damage, 0.0)
 	var target: Node3D = enemies.back()  # siempre se le pega a la que va a salir volando
 	target.hit()
+	_spawn_hit_sparks(target, is_crit, tap_position)
 	AudioManager.play_sfx("hit")
 	_show_damage_number(damage, target, is_crit)
 	_vibrate(hit_vibration_ms)
@@ -329,6 +336,28 @@ func _attack() -> void:
 	if enemies.is_empty():
 		_finish_wave()
 	_update_hud()
+
+
+## Estrellitas del golpe. Salen donde se tocó la pantalla, a la misma distancia de la cámara
+## que el enemigo golpeado (se proyecta el toque sobre un plano que pasa por el enemigo y
+## mira a la cámara): así cada golpe cae en otro lugar, pero se ven del tamaño de la pelea.
+## Sin toque (barra espaciadora) salen del enemigo, del lado que mira al pollito.
+## Se escalan con el zoom para que se vean igual de grandes con los jefes.
+func _spawn_hit_sparks(target: Node3D, is_crit: bool, tap_position := Vector2.INF) -> void:
+	var at := Vector3.ZERO
+	var plane := Plane(-camera.global_transform.basis.z, target.global_position)
+	var on_plane: Variant = null
+	if tap_position.is_finite():
+		on_plane = plane.intersects_ray(camera.project_ray_origin(tap_position),
+			camera.project_ray_normal(tap_position))
+	if on_plane != null:
+		at = on_plane
+	else:
+		var toward_pollito := pollito.global_position - target.global_position
+		toward_pollito.y = 0.0
+		at = target.global_position + Vector3.UP * 0.3 * current_zoom
+		at += toward_pollito.normalized() * 0.3 * current_zoom
+	HitSparks.spawn(self, at, current_zoom, is_crit)
 
 
 ## Manda a volar a un enemigo lejos del pollito y lo borra cuando termina el vuelo.
