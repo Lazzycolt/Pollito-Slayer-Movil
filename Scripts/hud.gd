@@ -24,6 +24,10 @@ extends CanvasLayer
 ##
 ## Punto rojo en una pestaña cerrada cuando hay algo para comprar ahí (set_tab_alert()).
 ##
+## Monedas: drop_coins() deja monedas en la arena donde murió un enemigo y collect_coins()
+## las hace volar al contador de oro, una atrás de otra (avisa cada llegada con coin_collected).
+## Son solo visuales: principal.gd ya sumó el oro y va mostrando el contador a medida que llegan.
+##
 ## El panel tiene un alto máximo para no tapar al pollito ni a los enemigos: en la
 ## resolución base (720 x 1280) la pelea ocupa más o menos de y = 590 a y = 800.
 
@@ -39,6 +43,8 @@ signal ad_requested(placement: String)
 signal pause_requested
 ## Se abrió el panel de una pestaña desbloqueada (lo usa el tutorial).
 signal tab_opened(tab: String)
+## Llegó una moneda al contador; "value" es la parte del oro que representa.
+signal coin_collected(value: float)
 
 ## Íconos del HUD (SVG hechos a mano en Assets/UI/Icons/; Godot los importa como imagen).
 ## Para cambiar el dibujo alcanza con reemplazar el archivo.
@@ -47,7 +53,6 @@ const COIN_ICON := preload("res://Assets/UI/Icons/coin.svg")
 const GEM_ICON := preload("res://Assets/UI/Icons/gem.svg")
 const ENERGY_ICON := preload("res://Assets/UI/Icons/energy.svg")
 const LOCK_ICON := preload("res://Assets/UI/Icons/lock.svg")
-const PLAY_ICON := preload("res://Assets/UI/Icons/play.svg")
 const COOP_ICON := preload("res://Assets/UI/Icons/coop.svg")
 const RING_ICON := preload("res://Assets/UI/Icons/ring.svg")
 const PUNCHING_BAG_ICON := preload("res://Assets/UI/Icons/punching_bag.svg")
@@ -91,6 +96,17 @@ const PAUSE_BUTTON_SIZE := 76.0
 const PAUSE_BUTTON_SPACE := PAUSE_BUTTON_SIZE + 16.0
 ## Punto rojo de "hay algo para comprar" en las pestañas.
 const ALERT_DOT_SIZE := 22.0
+## Monedas que caen y vuelan al contador (drop_coins y collect_coins).
+const COIN_SIZE := 40.0
+## Segundos que tarda una moneda en caer a la arena y en volar al contador.
+const COIN_DROP_TIME := 0.35
+const COIN_FLY_TIME := 0.5
+## Espera antes de que salga la primera (para que se vean en la arena) y entre una y otra.
+const COIN_COLLECT_DELAY := 0.3
+const COIN_STAGGER := 0.05
+## Lo que crece el ícono de la moneda de arriba cuando llega una.
+const GOLD_ICON_PUNCH := 1.3
+
 ## Puntitos de progreso de la fase: tamaño de una pelea y del jefe (el último, cuadrado).
 const DOT_SIZE := 16.0
 const BOSS_DOT_SIZE := 24.0
@@ -98,6 +114,10 @@ const BOSS_DOT_SIZE := 24.0
 var _stage_label: Label
 var _dots_box: HBoxContainer
 var _gold_label: Label
+var _gold_icon: TextureRect
+var _gold_icon_tween: Tween
+## Monedas en la arena que todavía no salieron volando.
+var _ground_coins: Array[TextureRect] = []
 var _gems_label: Label
 var _energy_label: Label
 var _enemy_label: Label
@@ -162,6 +182,88 @@ func _process(_delta: float) -> void:
 
 func set_gold(text: String) -> void:
 	_gold_label.text = text
+
+
+## Deja "count" monedas en la arena alrededor de "screen_position" (donde murió un enemigo):
+## saltan un poco y caen desparramadas, hasta "spread" píxeles a los costados.
+func drop_coins(screen_position: Vector2, count: int, spread := 60.0) -> void:
+	for i in count:
+		var coin := _make_icon(COIN_ICON, COIN_SIZE)
+		coin.size = Vector2(COIN_SIZE, COIN_SIZE)
+		coin.pivot_offset = coin.size * 0.5
+		var start := screen_position - coin.size * 0.5
+		var land := start + Vector2(randf_range(-spread, spread), randf_range(-spread, spread) * 0.3)
+		var hop := randf_range(50.0, 110.0)
+		coin.position = start
+		coin.scale = Vector2(0.4, 0.4)
+		add_child(coin)
+		_ground_coins.append(coin)
+		# Salto en arco (parábola) hasta donde cae, creciendo hasta su tamaño.
+		var move_along_arc := func(t: float) -> void:
+			coin.position = start.lerp(land, t) + Vector2(0, -hop * 4.0 * t * (1.0 - t))
+		var tween := coin.create_tween().set_parallel()
+		tween.tween_method(move_along_arc, 0.0, 1.0, COIN_DROP_TIME)
+		tween.tween_property(coin, "scale", Vector2.ONE, COIN_DROP_TIME * 0.6)
+		coin.set_meta("tween", tween)
+
+
+## Hace volar al contador todas las monedas que hay en la arena, una atrás de otra.
+## "total_value" es el oro que representan entre todas (se reparte en partes iguales y llega
+## con coin_collected). Devuelve cuántas monedas salieron (0 si no había ninguna).
+func collect_coins(total_value: float) -> int:
+	var coins := _ground_coins
+	_ground_coins = []
+	for i in coins.size():
+		var delay := COIN_COLLECT_DELAY + i * COIN_STAGGER
+		get_tree().create_timer(delay).timeout.connect(
+			_fly_coin.bind(coins[i], total_value / coins.size()))
+	return coins.size()
+
+
+## Borra las monedas de la arena y las que están volando (por ejemplo, al hacer prestigio).
+func clear_coins() -> void:
+	for coin in _ground_coins:
+		coin.queue_free()
+	_ground_coins.clear()
+	for child in get_children():
+		if child.has_meta("flying"):
+			child.queue_free()
+
+
+## Vuelo de una moneda en curva hasta el ícono de oro de arriba.
+func _fly_coin(coin: TextureRect, value: float) -> void:
+	if not is_instance_valid(coin) or coin.is_queued_for_deletion():
+		return  # se borró antes de salir (clear_coins)
+	var landing: Tween = coin.get_meta("tween")
+	if landing:
+		landing.kill()  # si todavía estaba cayendo, sale desde donde esté
+	coin.set_meta("flying", true)
+	coin.scale = Vector2.ONE
+	var start := coin.position
+	var target := _gold_icon.get_global_rect().get_center() - coin.size * 0.5
+	# Punto de control de la curva: a un costado, para que no vayan todas en línea recta.
+	var control := start.lerp(target, 0.4) + Vector2(randf_range(-160.0, 160.0), 0.0)
+	# Curva de Bézier cuadrática: de start a target, "tirada" hacia control.
+	var move_along_curve := func(t: float) -> void:
+		coin.position = start.lerp(control, t).lerp(control.lerp(target, t), t)
+	var arrive := func() -> void:
+		coin.queue_free()
+		_punch_gold_icon()
+		AudioManager.play_sfx("tick", 0.15, -8.0)
+		coin_collected.emit(value)
+	var tween := coin.create_tween()
+	tween.tween_method(move_along_curve, 0.0, 1.0, COIN_FLY_TIME) 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN)
+	tween.tween_callback(arrive)
+
+
+## La moneda de arriba crece y vuelve, como si "tragara" la moneda que llegó.
+func _punch_gold_icon() -> void:
+	if _gold_icon_tween:
+		_gold_icon_tween.kill()
+	_gold_icon.pivot_offset = _gold_icon.size * 0.5
+	_gold_icon.scale = Vector2(GOLD_ICON_PUNCH, GOLD_ICON_PUNCH)
+	_gold_icon_tween = _gold_icon.create_tween()
+	_gold_icon_tween.tween_property(_gold_icon, "scale", Vector2.ONE, 0.15) 		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func set_gems(text: String) -> void:
@@ -432,7 +534,8 @@ func _build_top_area() -> void:
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	first_row.add_child(spacer)
 
-	first_row.add_child(_make_icon(COIN_ICON, 44))
+	_gold_icon = _make_icon(COIN_ICON, 44)
+	first_row.add_child(_gold_icon)
 	_gold_label = _make_outlined_label("0", 46, COLOR_YELLOW)
 	first_row.add_child(_gold_label)
 
@@ -538,8 +641,10 @@ func _build_ad_column() -> void:
 		button.focus_mode = Control.FOCUS_NONE
 		button.custom_minimum_size = Vector2(AD_BUTTON_SIZE, AD_BUTTON_SIZE)
 		button.theme_type_variation = &"AdButton"
-		# Triángulo de "play" arriba del texto: se reconoce que es un video.
-		button.icon = PLAY_ICON
+		# Ícono del premio arriba del texto (moneda o rayo); el violeta dice que es un video.
+		button.icon = COIN_ICON if placement == "gold" else ENERGY_ICON
+		button.expand_icon = true
+		button.add_theme_constant_override("icon_max_width", 40)
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		button.pressed.connect(func() -> void: ad_requested.emit(placement))

@@ -67,6 +67,10 @@ const MAIN_MENU_SCENE := "res://Escenas/MainMenu.tscn"
 @export var sardines_per_stage := 10
 ## Segundos de espera entre que el último enemigo sale volando y aparece el siguiente grupo.
 @export var respawn_delay := 0.8
+## Monedas que caen en la arena por grupo de sardinas (se reparten entre las sardinas, al
+## menos 1 cada una) y las que caen al morir un jefe. Son solo visuales: el oro es el mismo.
+@export var coins_per_wave := 10
+@export var boss_coins := 24
 ## Separación entre sardinas cuando aparecen varias juntas (metros).
 @export var sardine_spacing := 0.7
 ## Velocidad con la que salen volando los enemigos al morir (metros por segundo).
@@ -161,6 +165,9 @@ var stage := 1
 ## Pelea dentro de la fase: de 1 a sardines_per_stage son sardinas; la siguiente es el jefe.
 var fight := 1
 var gold := 0.0
+## Oro ya sumado a "gold" que todavía viene volando en monedas: el contador muestra
+## gold - _pending_gold y sube a medida que llegan (ver _on_coin_collected).
+var _pending_gold := 0.0
 ## Nivel del gallinero (mejora de daño por tap).
 var damage_level := 0
 ## Nivel del ring (mejora de oro).
@@ -214,6 +221,7 @@ func _ready() -> void:
 	hud.pause_requested.connect(_on_pause_pressed)
 	hud.ad_requested.connect(_on_ad_requested)
 	hud.tab_opened.connect(_on_tab_opened)
+	hud.coin_collected.connect(_on_coin_collected)
 	energy =Energy.new(max_energy, energy_minutes_per_point * 60.0)
 	prestige = Prestige.new(prestige_min_stage, gems_per_stage)
 	if reset_save_on_start:
@@ -330,10 +338,31 @@ func _launch_enemy(dead_enemy: Node3D) -> void:
 	away = away.normalized()
 	var side := away.cross(Vector3.UP) * randf_range(-0.6, 0.6)
 	dead_enemy.died.connect(dead_enemy.queue_free)
+	_drop_coins(dead_enemy)
 	# Con la cámara alejada, el vuelo tiene que ser más largo para salir de pantalla.
 	dead_enemy.launch(away + side + Vector3.UP * 0.9, launch_speed * current_zoom)
 	AudioManager.play_sfx("launch")
 	_vibrate(kill_vibration_ms)
+
+
+## Deja monedas en la arena donde estaba el enemigo que murió (antes de que salga volando).
+## Con el jefe cae un montón, más desparramado.
+func _drop_coins(dead_enemy: Node3D) -> void:
+	if camera.is_position_behind(dead_enemy.global_position):
+		return
+	var screen_position := camera.unproject_position(dead_enemy.global_position)
+	if is_boss_fight():
+		hud.drop_coins(screen_position, boss_coins, 160.0)
+	else:
+		hud.drop_coins(screen_position, maxi(1, roundi(coins_per_wave / float(wave_size))))
+
+
+## Llegó una moneda al contador: se muestra su parte del oro.
+func _on_coin_collected(value: float) -> void:
+	_pending_gold = maxf(_pending_gold - value, 0.0)
+	if _pending_gold < 0.5:
+		_pending_gold = 0.0
+	hud.set_gold(format_number(gold - _pending_gold))
 
 
 ## Se terminó el grupo: se cobra el oro y, después de una pausa, aparece el siguiente.
@@ -341,7 +370,12 @@ func _finish_wave() -> void:
 	if tutorial.current == "first_boss":
 		_finish_tutorial("first_boss")  # le ganaron al jefe: ya no hace falta el consejo
 	var reward := get_enemy_gold() * wave_size
+	# El oro se suma ya (así no se pierde si se sale en medio de la animación), pero el
+	# contador lo va mostrando a medida que llegan las monedas.
 	gold += reward
+	_pending_gold += reward
+	if hud.collect_coins(reward) == 0:
+		_pending_gold = 0.0
 	AudioManager.play_sfx("gold", 0.0)
 	_show_popup("+%s oro" % format_number(reward), Color(1.0, 0.85, 0.2), _screen_center())
 	_update_hud()
@@ -683,6 +717,8 @@ func _on_prestige_requested() -> void:
 	stage = 1
 	fight = 1
 	gold = 0.0
+	_pending_gold = 0.0
+	hud.clear_coins()
 	damage_level = 0
 	ring_level = 0
 	# Los enemigos que quedaban se van achicándose (como cuando se acaba el tiempo del jefe).
@@ -858,7 +894,7 @@ func _load_game() -> void:
 # ---------------------------------------------------------------- interfaz
 
 func _update_hud() -> void:
-	hud.set_gold(format_number(gold))
+	hud.set_gold(format_number(gold - _pending_gold))
 	hud.set_gems(str(prestige.gems))  # la píldora ya tiene el ícono de la gema
 	hud.set_stage(stage, fight, sardines_per_stage)
 	var enemy_name := "Jefe: %s" % BOSS_NAMES[_boss_index()] if is_boss_fight() \
