@@ -73,7 +73,6 @@ func _on_play_pressed() -> void:
 	if _leaving:
 		return
 	_leaving = true
-	AudioManager.play_sfx("tick")
 	if ResourceLoader.load_threaded_request(game_scene) != OK:
 		# Si no se pudo pedir la carga en segundo plano, se carga de la forma simple.
 		push_warning("No se pudo cargar en segundo plano, se carga directo.")
@@ -113,7 +112,6 @@ func _process(delta: float) -> void:
 func _on_options_pressed() -> void:
 	if _leaving or is_instance_valid(_options):
 		return
-	AudioManager.play_sfx("tick")
 	_options = OptionsMenu.new()
 	add_child(_options)
 

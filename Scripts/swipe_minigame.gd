@@ -344,7 +344,7 @@ func _on_swipe(direction: int) -> void:
 		# Error: el combo vuelve a empezar (GDD 7.1).
 		_progress = 0
 		_error_flash = 1.0
-		AudioManager.play_sfx("tick", 0.0)
+		AudioManager.play_sfx("swipe_error", 0.0)
 		_vibrate(error_vibration_ms)
 	_combo_view.queue_redraw()
 
@@ -355,7 +355,7 @@ func _complete_combo() -> void:
 	var bonus := get_time_bonus()
 	time_left = minf(time_left + bonus, max_time)
 	combos_completed += 1
-	AudioManager.play_sfx("upgrade", 0.0)
+	AudioManager.play_sfx("reward", 0.0)
 	_show_popup("+%d  (+%.1f s)" % [points, bonus], CURRENT_COLOR, _combo_view_center())
 
 	if combos_completed % combos_per_round == 0:
@@ -369,7 +369,7 @@ func _finish() -> void:
 	state = State.RESULTS
 	_pressing = false
 	_hide_swipe_hint()
-	AudioManager.play_sfx("timeout", 0.0)
+	AudioManager.play_sfx("minigame_end", 0.0)
 	_results_score_label.text = "Puntaje: %d   (ronda %d)" % [score, round_number]
 	_results_reward_label.text = ""
 	_results_panel.visible = true

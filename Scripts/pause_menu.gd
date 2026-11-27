@@ -47,7 +47,6 @@ func go_back() -> void:
 func _on_options_pressed() -> void:
 	if is_instance_valid(_options):
 		return
-	AudioManager.play_sfx("tick")
 	_options = OptionsMenu.new()
 	add_child(_options)
 

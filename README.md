@@ -84,6 +84,7 @@ Docs/           Documentos del proyecto (Godot no la importa)
 
 ## Créditos
 
+- Música y efectos de sonido: Ignacio Gomez
 - Partículas: [Particle Pack de Kenney](https://kenney.nl) (CC0)
 - Fuentes: [Lilita One](https://fonts.google.com/specimen/Lilita+One) y [Nunito](https://fonts.google.com/specimen/Nunito) (SIL Open Font License). Las licencias están en `Assets/UI/Fonts/`.
 - Anuncios: [Godot AdMob](https://github.com/poingstudios/godot-admob-plugin) de Poing Studios

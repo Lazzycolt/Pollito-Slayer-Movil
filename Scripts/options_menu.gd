@@ -54,7 +54,6 @@ func _on_slider_changed(value: float, bus_name: StringName) -> void:
 func _on_vibration_toggled(enabled: bool, button: Button) -> void:
 	Settings.set_vibration_enabled(enabled)
 	_style_vibration_button(button, enabled)
-	AudioManager.play_sfx("tick", 0.0)
 	# Al activarla vibra una vez, así el jugador siente el cambio (en la PC no hace nada).
 	if enabled:
 		Input.vibrate_handheld(VIBRATION_PREVIEW_MS)
@@ -64,7 +63,6 @@ func _on_vibration_toggled(enabled: bool, button: Button) -> void:
 ## (aparecen los consejos que todavía no se vieron).
 func _on_tutorial_pressed() -> void:
 	Tutorial.set_enabled(not Tutorial.is_enabled())
-	AudioManager.play_sfx("tick")
 	_update_tutorial_button()
 
 

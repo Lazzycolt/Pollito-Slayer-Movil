@@ -216,7 +216,8 @@ var boss_time_left := 0.0
 var _boss_intro_left := 0.0
 var _shake_tween: Tween
 ## Último segundo del temporizador que hizo "tic" (para sonar una sola vez por segundo).
-var _last_tick_second := -1
+## Si ya arrancó la alarma de los últimos segundos del jefe en esta pelea.
+var _boss_alert_started := false
 
 ## Tutorial (Scripts/tutorial.gd): qué consejos ya se vieron. Cuándo aparece cada uno lo
 ## decide _update_tutorial(); el globo lo dibuja el HUD.
@@ -276,7 +277,8 @@ func _process(delta: float) -> void:
 		hud.hide_tip()
 
 	# Con el minijuego o el menú de prestigio abiertos el combate está en pausa
-	# (el tiempo del jefe no corre).
+	# (el tiempo del jefe no corre, y la alarma de los últimos segundos tampoco).
+	AudioManager.set_sfx_paused("boss_alert", is_combat_paused())
 	if is_combat_paused():
 		return
 	if not is_boss_fight() or enemies.is_empty():
@@ -286,11 +288,10 @@ func _process(delta: float) -> void:
 		return
 	boss_time_left = maxf(boss_time_left - delta, 0.0)
 	_update_timer_label()
-	# Cuando el temporizador se pone rojo, suena un tic por segundo para meter presión.
-	var second := ceili(boss_time_left)
-	if boss_time_left <= boss_time_warning and second > 0 and second != _last_tick_second:
-		_last_tick_second = second
-		AudioManager.play_sfx("tick", 0.0)
+	# Cuando el temporizador se pone rojo, suena la alarma (dura lo mismo que boss_time_warning).
+	if boss_time_left <= boss_time_warning and boss_time_left > 0.0 and not _boss_alert_started:
+		_boss_alert_started = true
+		AudioManager.play_sfx("boss_alert", 0.0)
 	if boss_time_left <= 0.0:
 		_on_boss_timeout()
 
@@ -342,7 +343,7 @@ func _attack(tap_position := Vector2.INF) -> void:
 	var target: Node3D = enemies.back()  # siempre se le pega a la que va a salir volando
 	target.hit(is_crit)
 	_spawn_hit_sparks(target, is_crit, tap_position)
-	AudioManager.play_sfx("hit")
+	AudioManager.play_sfx("crit_hit" if is_crit else "hit")
 	_show_damage_number(damage, target, is_crit)
 	_vibrate(hit_vibration_ms)
 
@@ -418,6 +419,7 @@ func _on_coin_collected(value: float) -> void:
 
 ## Se terminó el grupo: se cobra el oro y, después de una pausa, aparece el siguiente.
 func _finish_wave() -> void:
+	_stop_boss_alert()
 	if tutorial.current == "first_boss":
 		_finish_tutorial("first_boss")  # le ganaron al jefe: ya no hace falta el consejo
 	var reward := get_enemy_gold() * wave_size
@@ -440,13 +442,13 @@ func _finish_wave() -> void:
 	_update_hud()
 
 
-## Se pasó a la fase siguiente: si es la primera vez que se llega, cartel "¡Fase N!".
+## Se pasó a la fase siguiente (le ganaron al jefe): suena la fanfarria y, si es la primera
+## vez que se llega, aparece el cartel "¡Fase N!".
 func _on_stage_changed() -> void:
 	var is_record := stage > best_stage
 	best_stage = maxi(best_stage, stage)
 	hud.show_stage_banner(stage, is_record)
-	if is_record:
-		AudioManager.play_sfx("upgrade", 0.0)
+	AudioManager.play_sfx("stage_up", 0.0)
 
 
 ## Se acabó el tiempo del jefe: se va de la arena y se vuelve a la primera sardina de la fase.
@@ -460,6 +462,7 @@ func _on_boss_timeout() -> void:
 		_show_tutorial("boss_timeout",
 			"Volvés al principio de la fase. Mejorá los edificios y volvé a intentarlo.",
 			"buy_coop", TUTORIAL_INFO_SECONDS)
+	_stop_boss_alert()
 	AudioManager.play_sfx("timeout", 0.0)
 	_vibrate(kill_vibration_ms)
 	var tween := boss.create_tween()
@@ -499,7 +502,7 @@ func _spawn_wave() -> void:
 	enemy_health = enemy_max_health
 	boss_time_left = get_boss_time_limit()
 	_save_game()  # se guarda al empezar cada pelea (la vida a medias no se guarda)
-	_last_tick_second = -1
+	_stop_boss_alert()
 
 	# Sonido de entrada y tema musical según quién aparece.
 	if is_boss_fight():
@@ -544,6 +547,18 @@ func _shake_camera(strength: float, duration: float) -> void:
 ## Tema musical de la pelea actual: "boss" con el jefe y "battle" con las sardinas.
 func _play_fight_music() -> void:
 	AudioManager.play_music("boss" if is_boss_fight() else "battle")
+
+
+## Corta la alarma de los últimos segundos del jefe (murió, se escapó o empieza otra pelea).
+func _stop_boss_alert() -> void:
+	_boss_alert_started = false
+	AudioManager.stop_sfx("boss_alert")
+
+
+## Al salir de la escena (volver al menú) la alarma no tiene que seguir sonando: el
+## AudioManager es un Autoload y sigue vivo.
+func _exit_tree() -> void:
+	AudioManager.stop_sfx("boss_alert")
 
 
 ## Zoom de cámara de la pelea actual (1 con las sardinas, el de la lista con cada jefe).
@@ -712,7 +727,7 @@ func _on_minigame_pressed() -> void:
 	enemy_spawn.visible = false
 	_set_zoom(1.0)
 	AudioManager.play_sfx("appear")
-	AudioManager.play_music("battle")
+	AudioManager.play_music("minigame")
 
 	minigame = SWIPE_MINIGAME_SCENE.instantiate()
 	add_child(minigame)
@@ -825,7 +840,7 @@ func _on_prestige_requested() -> void:
 	_spawn_wave()  # también guarda la partida
 
 	_on_prestige_menu_closed()
-	AudioManager.play_sfx("upgrade", 0.0)
+	AudioManager.play_sfx("reward", 0.0)
 	_vibrate(kill_vibration_ms)
 	# Destello, cartel con las gemas ganadas y gemas que vuelan al contador (ver hud.gd).
 	hud.play_prestige(reward)
@@ -856,7 +871,6 @@ func _on_pause_pressed() -> void:
 	add_child(pause_menu)
 	pause_menu.resume_requested.connect(_on_pause_resume_requested)
 	pause_menu.main_menu_requested.connect(_on_pause_main_menu_requested)
-	AudioManager.play_sfx("tick")
 
 
 func _on_pause_resume_requested() -> void:
@@ -864,14 +878,12 @@ func _on_pause_resume_requested() -> void:
 		return
 	pause_menu.queue_free()
 	pause_menu = null
-	AudioManager.play_sfx("tick")
 
 
 ## Guarda y vuelve al menú de inicio. Se retoma desde el principio de la pelea actual
 ## (igual que al cerrar la app: la vida a medias del enemigo no se guarda).
 func _on_pause_main_menu_requested() -> void:
 	_save_game()
-	AudioManager.play_sfx("tick")
 	get_tree().change_scene_to_file(MAIN_MENU_SCENE)
 
 
@@ -933,7 +945,7 @@ func _on_energy_ad_pressed() -> void:
 	if not rewarded:
 		return
 	energy.refill()
-	AudioManager.play_sfx("upgrade", 0.0)
+	AudioManager.play_sfx("reward", 0.0)
 	_show_popup("¡Energía llena!", Color(0.55, 0.85, 1.0), _screen_center(), 44, 1.4)
 	_save_game()
 	_update_hud()
@@ -942,7 +954,6 @@ func _on_energy_ad_pressed() -> void:
 ## Muestra el video y, si se vio completo, arranca su cooldown. Devuelve true si hay premio.
 ## Si se cierra antes de terminar no hay premio, pero tampoco cooldown: se puede reintentar.
 func _watch_ad(placement: String) -> bool:
-	AudioManager.play_sfx("tick")
 	var rewarded: bool = await AdManager.show_rewarded(placement)
 	if rewarded:
 		ad_ready_at[placement] = Time.get_unix_time_from_system() + ad_cooldown_minutes * 60.0

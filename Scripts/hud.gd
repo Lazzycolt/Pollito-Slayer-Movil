@@ -592,7 +592,6 @@ func is_over_ui(screen_position: Vector2) -> bool:
 # ---------------------------------------------------------------- pestañas
 
 func _on_tab_pressed(tab: String) -> void:
-	AudioManager.play_sfx("tick")
 	_clear_tab_alert(tab)
 	if tab == TAB_PRESTIGE and not is_tab_locked(tab):
 		prestige_requested.emit()
