@@ -38,6 +38,12 @@ extends Node3D
 ## sardinas) o rellenan la energía. Cada uno tiene su propio cooldown (5 min), que se guarda
 ## en la partida. Mientras se ve el video, el combate queda en pausa.
 ##
+## Premios diarios (Scripts/daily_rewards.gd): la ruleta diaria (fila de la pestaña Minijuegos,
+## pantalla en Scripts/daily_wheel.gd) da oro, energía o gemas una vez por día, y una tirada más
+## con video. El premio por entrar cada día (Scripts/daily_login_menu.gd) sube con la racha
+## (días 1 a 10, después vuelve al 1); si se corta, se puede recuperar con un video.
+## Los videos son siempre opcionales. El oro de los dos se mide en sardinas de la fase actual.
+##
 ## Controles: tap / clic izquierdo en cualquier parte que no sea un botón = golpe.
 ## Barra espaciadora = golpe (para probar en la PC).
 
@@ -196,6 +202,14 @@ var pause_menu: PauseMenu = null
 ## Hora (Unix) desde la que se puede volver a ver cada video. 0 = ya se puede.
 ## Se guarda en la partida, así cerrar y abrir la app no saltea el cooldown.
 var ad_ready_at := {"gold": 0.0, "energy": 0.0}
+## Ruleta diaria y premio por racha de días (qué se usó y qué toca hoy).
+var daily := DailyRewards.new()
+## Pantalla de la ruleta abierta (null si está cerrada).
+var daily_wheel: DailyWheel = null
+## Cartel del premio diario abierto (null si está cerrado).
+var login_menu: DailyLoginMenu = null
+## Si había un video cargado la última vez que se actualizó el cartel del premio diario.
+var _login_ad_ready := false
 
 ## Enemigos de turno que siguen vivos (vacío mientras aparece el grupo siguiente).
 var enemies: Array[Node3D] = []
@@ -233,6 +247,7 @@ const TUTORIAL_INFO_SECONDS := 6.0
 func _ready() -> void:
 	hud.building_buy_requested.connect(_on_building_buy_requested)
 	hud.minigame_requested.connect(_on_minigame_pressed)
+	hud.wheel_requested.connect(_on_wheel_pressed)
 	hud.prestige_requested.connect(_on_prestige_button_pressed)
 	hud.pause_requested.connect(_on_pause_pressed)
 	hud.ad_requested.connect(_on_ad_requested)
@@ -260,6 +275,10 @@ func _notification(what: int) -> void:
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
 		if is_pause_menu_open():
 			pause_menu.go_back()
+		elif daily_wheel != null:
+			daily_wheel.go_back()
+		elif login_menu != null:
+			pass  # el premio diario se cierra cobrándolo (no se pierde por tocar "atrás")
 		elif is_prestige_menu_open():
 			_on_prestige_menu_closed()
 		else:
@@ -271,6 +290,7 @@ func _process(delta: float) -> void:
 	# y se actualiza el texto con la cuenta regresiva hasta el próximo punto.
 	energy.update()
 	_update_energy_ui()
+	_update_daily()
 	# Si desactivaron el tutorial desde Opciones (en la pausa), se saca el consejo que había.
 	if tutorial.current != "" and not Tutorial.is_enabled():
 		tutorial.current = ""
@@ -764,6 +784,173 @@ func _on_minigame_closed() -> void:
 	_update_hud()
 
 
+# ---------------------------------------------------------------- premios diarios
+
+## Se llama todos los frames: abre el cartel del premio diario cuando toca (al entrar o al
+## pasar la medianoche con el juego abierto) y mantiene al día los botones de lo que esté
+## abierto (por ejemplo, cuando termina de cargar un video en el celular).
+func _update_daily() -> void:
+	if login_menu == null and daily.can_claim_login() and not is_combat_paused() \
+			and not enemies.is_empty():
+		_open_login_menu()
+	elif login_menu != null and _login_ad_ready != AdManager.is_ready():
+		_refresh_login_menu()
+	if daily_wheel != null:
+		daily_wheel.refresh(daily.can_spin_free(), daily.can_spin_with_ad(), AdManager.is_ready())
+
+
+## Oro de un premio medido en sardinas de la fase actual (crece con la fase y con el ring).
+func get_sardines_gold(sardines: float) -> float:
+	return roundf(sardines * get_sardine_gold())
+
+
+## Se puede abrir la ruleta si está desbloqueada la pestaña, queda alguna tirada hoy y hay una
+## pelea en curso (como los videos: en la espera entre grupos guardar permitiría repetir oro).
+func can_open_wheel() -> bool:
+	return is_minigames_unlocked() and not is_combat_paused() and not enemies.is_empty() \
+		and (daily.can_spin_free() or daily.can_spin_with_ad())
+
+
+## Fila de la ruleta en la pestaña Minijuegos (se llama todos los frames, por la cuenta regresiva).
+func _update_wheel_row() -> void:
+	if daily.can_spin_free():
+		hud.set_wheel("¡Tirada gratis lista!", "Girar", can_open_wheel())
+	elif daily.can_spin_with_ad():
+		hud.set_wheel("Otra tirada con video (opcional)", "Girar", can_open_wheel())
+	else:
+		var seconds := ceili(DailyRewards.seconds_to_tomorrow())
+		hud.set_wheel("Nueva tirada en %d:%02d:%02d" % [floori(seconds / 3600.0),
+			floori(seconds / 60.0) % 60, seconds % 60], "Mañana", false)
+
+
+func _on_wheel_pressed() -> void:
+	if not can_open_wheel():
+		return
+	AudioManager.play_sfx("appear")
+	daily_wheel = DailyWheel.new()
+	add_child(daily_wheel)
+	daily_wheel.spin_requested.connect(_on_wheel_spin_requested)
+	daily_wheel.closed.connect(_on_wheel_closed)
+	daily_wheel.set_prizes(_get_wheel_texts())
+	daily_wheel.refresh(daily.can_spin_free(), daily.can_spin_with_ad(), AdManager.is_ready())
+
+
+## Texto de cada porción de la ruleta: el oro ya multiplicado por la fase actual.
+func _get_wheel_texts() -> Array:
+	var texts := []
+	for prize in DailyRewards.WHEEL_PRIZES:
+		if prize.type == "gold":
+			texts.append("+" + format_number(get_sardines_gold(prize.amount)))
+		else:
+			texts.append("+%d" % int(prize.amount))
+	return texts
+
+
+## Tocaron girar. La tirada extra pide antes un video (opcional) y solo gira si se vio entero.
+## El premio se elige y se cobra ANTES de la animación (y se guarda), así no se pierde ni se
+## puede repetir si se cierra la app mientras la rueda gira.
+func _on_wheel_spin_requested(with_ad: bool) -> void:
+	if daily_wheel == null or daily_wheel.is_spinning():
+		return
+	if with_ad:
+		if not daily.can_spin_with_ad() or not AdManager.is_ready():
+			return
+		var rewarded: bool = await AdManager.show_rewarded("wheel")
+		if not rewarded or daily_wheel == null or not daily.can_spin_with_ad():
+			return
+	elif not daily.can_spin_free():
+		return
+
+	var index := DailyRewards.roll_prize()
+	daily.use_spin(with_ad)
+	var prize: Dictionary = DailyRewards.WHEEL_PRIZES[index]
+	var amount := int(prize.amount)
+	var result_text := ""
+	var result_color := Color("c9781a")
+	match prize.type:
+		"gold":
+			var reward := get_sardines_gold(amount)
+			gold += reward
+			result_text = "¡+%s oro!" % format_number(reward)
+		"energy":
+			energy.add(amount)
+			result_text = "¡+%d de energía!" % amount
+			result_color = Color("1e1a17")
+		"gems":
+			prestige.gems += amount
+			result_text = "¡+%d gema%s!" % [amount, "" if amount == 1 else "s"]
+			result_color = Color("1f8f8d")
+	_save_game()
+
+	await daily_wheel.spin_to(index)
+	if daily_wheel == null:
+		return
+	AudioManager.play_sfx("gold" if prize.type == "gold" else "reward", 0.0)
+	daily_wheel.show_result(result_text, result_color)
+	_update_hud()
+
+
+func _on_wheel_closed() -> void:
+	if daily_wheel == null or daily_wheel.is_spinning():
+		return
+	daily_wheel.queue_free()
+	daily_wheel = null
+	_update_hud()
+
+
+## Oro del día "day" de la racha (en sardinas de la fase actual).
+func get_login_gold(day: int) -> float:
+	return get_sardines_gold(DailyRewards.get_login_sardines(day))
+
+
+func _open_login_menu() -> void:
+	AudioManager.play_sfx("appear")
+	login_menu = DailyLoginMenu.new()
+	add_child(login_menu)
+	login_menu.claim_requested.connect(_on_login_claim_requested)
+	_refresh_login_menu()
+
+
+func _refresh_login_menu() -> void:
+	if login_menu == null:
+		return
+	_login_ad_ready = AdManager.is_ready()
+	var amounts := []
+	for day in range(1, DailyRewards.LOGIN_DAYS + 1):
+		amounts.append(format_number(get_login_gold(day)))
+	login_menu.refresh(daily.streak, daily.get_login_day(), daily.is_streak_broken(),
+		daily.get_login_day(true), amounts, _login_ad_ready)
+
+
+## Cobra el premio de hoy. Con "recover" (racha cortada) primero se mira el video opcional:
+## si se cierra antes de terminar, no pasa nada y se puede elegir de nuevo.
+func _on_login_claim_requested(recover: bool) -> void:
+	if login_menu == null or not daily.can_claim_login():
+		return
+	if recover and not daily.is_streak_broken():
+		return
+	login_menu.set_busy(true)
+	if recover:
+		var rewarded: bool = await AdManager.show_rewarded("streak")
+		if login_menu == null:
+			return
+		if not rewarded:
+			login_menu.set_busy(false)
+			_refresh_login_menu()
+			return
+
+	var day := daily.claim_login(recover)
+	var reward := get_login_gold(day)
+	gold += reward
+	_save_game()
+	AudioManager.play_sfx("reward", 0.0)
+	login_menu.queue_free()
+	login_menu = null
+	_show_popup("¡Día %d! +%s oro" % [day, format_number(reward)], Color(1.0, 0.85, 0.2),
+		_screen_center(), 44, 1.6)
+	_update_hud()
+
+
 # ---------------------------------------------------------------- prestigio
 
 func is_prestige_menu_open() -> bool:
@@ -773,7 +960,7 @@ func is_prestige_menu_open() -> bool:
 ## True si el combate está en pausa (minijuego, menú de prestigio, pausa o video abiertos).
 func is_combat_paused() -> bool:
 	return is_minigame_active() or is_prestige_menu_open() or is_pause_menu_open() \
-		or AdManager.is_showing()
+		or daily_wheel != null or login_menu != null or AdManager.is_showing()
 
 
 ## Se puede hacer prestigio si se llegó a la fase mínima y hay una pelea en curso (no en la
@@ -975,6 +1162,7 @@ func _save_game() -> void:
 	data.merge(energy.to_dict())  # "energy" y "energy_charge_start"
 	data.merge(prestige.to_dict())  # "gems", "prestige_levels" y "prestige_count"
 	data.merge(tutorial.to_dict())  # "tutorial_seen"
+	data.merge(daily.to_dict())  # ruleta diaria y racha de login
 	SaveGame.save(data)
 
 
@@ -996,6 +1184,7 @@ func _load_game() -> void:
 		ad_ready_at[placement] = float(saved_ads.get(placement, 0.0))
 	prestige.load_dict(data)
 	tutorial.load_dict(data)  # partida de antes del tutorial: se dan todos por vistos
+	daily.load_dict(data)
 	# El máximo de energía va antes de cargarla: si no, se recortaría a 5.
 	energy.set_max_energy(max_energy + prestige.get_extra_energy())
 	energy.load_dict(data)  # también suma lo que se recargó con el juego cerrado
@@ -1029,6 +1218,8 @@ func _update_hud() -> void:
 	for id in Prestige.UPGRADES:
 		can_buy_prestige_upgrade = can_buy_prestige_upgrade or prestige.can_buy(id)
 	hud.set_tab_alert("prestige", can_buy_prestige_upgrade)
+	# Punto rojo en Minijuegos cuando hay tirada gratis de la ruleta.
+	hud.set_tab_alert("minigames", is_minigames_unlocked() and daily.can_spin_free())
 
 	# Pestañas con desbloqueo progresivo: bloqueadas dicen cuándo se abren.
 	if is_minigames_unlocked():
@@ -1127,6 +1318,7 @@ func _update_energy_ui() -> void:
 	hud.set_minigame("Cuesta %d de energía, da oro" % minigame_energy_cost, can_start_minigame())
 	_update_ad_button("gold", "+%s" % format_number(get_ad_gold_reward()))
 	_update_ad_button("energy", "Energía")
+	_update_wheel_row()
 
 
 ## Texto y estado de un botón de video (redondo, en el HUD): el premio, o la cuenta regresiva

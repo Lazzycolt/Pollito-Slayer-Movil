@@ -40,6 +40,8 @@ extends CanvasLayer
 signal building_buy_requested(building: String)
 ## Tocaron "Jugar" en el combo de swipes.
 signal minigame_requested
+## Tocaron "Girar" en la ruleta diaria (pestaña Minijuegos).
+signal wheel_requested
 ## Tocaron la pestaña Prestigio.
 signal prestige_requested
 ## Tocaron un botón de video ("gold" u "energy").
@@ -61,6 +63,7 @@ const LOCK_ICON := preload("res://Assets/UI/Icons/lock.svg")
 const COOP_ICON := preload("res://Assets/UI/Icons/coop.svg")
 const RING_ICON := preload("res://Assets/UI/Icons/ring.svg")
 const PUNCHING_BAG_ICON := preload("res://Assets/UI/Icons/punching_bag.svg")
+const WHEEL_ICON := preload("res://Assets/UI/Icons/wheel.svg")
 const HAND_ICON := preload("res://Assets/UI/Icons/hand.svg")
 const ARROW_DOWN_ICON := preload("res://Assets/UI/Icons/arrow_down.svg")
 
@@ -182,6 +185,8 @@ var _tab_names := {}
 var _rows := {}
 ## Fila del combo de swipes: {"title": Label, "detail": Label, "button": Button}.
 var _minigame_row := {}
+## Fila de la ruleta diaria: {"title": Label, "detail": Label, "button": Button}.
+var _wheel_row := {}
 ## Por cada pestaña bloqueada: el texto que explica cómo se desbloquea.
 var _locked_messages := {}
 var _locked_title: Label
@@ -520,6 +525,14 @@ func set_building(building: String, title: String, detail: String, cost_text: St
 func set_minigame(detail: String, can_play: bool) -> void:
 	_minigame_row.detail.text = detail
 	_minigame_row.button.disabled = not can_play
+
+
+## Fila de la ruleta diaria: detalle (tirada gratis lista, la del video o la cuenta regresiva),
+## texto del botón y si se puede abrir.
+func set_wheel(detail: String, button_text: String, can_open: bool) -> void:
+	_wheel_row.detail.text = detail
+	_wheel_row.button.text = button_text
+	_wheel_row.button.disabled = not can_open
 
 
 ## Texto de una pestaña y si está bloqueada. "locked_message" explica cómo se desbloquea
@@ -927,6 +940,9 @@ func _build_bottom_area() -> void:
 	_minigame_row = _add_row(minigames, PUNCHING_BAG_ICON, func() -> void: minigame_requested.emit())
 	_minigame_row.title.text = "Combo de swipes"
 	_minigame_row.button.text = "Jugar"
+	_wheel_row = _add_row(minigames, WHEEL_ICON, func() -> void: wheel_requested.emit())
+	_wheel_row.title.text = "Ruleta diaria"
+	_wheel_row.button.text = "Girar"
 
 	# Explicación de las pestañas bloqueadas (el título y el texto se cambian al abrirla).
 	var locked := _add_page(PAGE_LOCKED, "")

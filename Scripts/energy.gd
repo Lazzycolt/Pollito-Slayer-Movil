@@ -18,8 +18,10 @@ extends RefCounted
 var max_energy := 5
 ## Segundos para recargar 1 punto (20 minutos = 1200 segundos).
 var seconds_per_point := 1200.0
-## Energía actual.
+## Energía actual. Puede pasarse del máximo por premios (ruleta diaria), hasta MAX_EXTRA más.
 var current := 5
+## Cuánta energía de más (por encima del máximo) se puede juntar con premios.
+const MAX_EXTRA := 10
 
 ## Hora (Unix) desde la que se está cargando el próximo punto. Solo importa si no está llena.
 var _charge_start := 0.0
@@ -74,12 +76,21 @@ func set_max_energy(value: int) -> void:
 	if value > max_energy:
 		current += value - max_energy
 	max_energy = value
-	current = mini(current, max_energy)
+	current = mini(current, max_energy + MAX_EXTRA)
+
+
+## Suma energía de premio (ruleta diaria). Puede pasarse del máximo, hasta MAX_EXTRA más:
+## así un premio nunca se pierde por tener la energía llena.
+func add(amount: int) -> void:
+	update()
+	current = mini(current + maxi(amount, 0), max_energy + MAX_EXTRA)
+	if is_full():
+		_charge_start = _now()
 
 
 ## Llena la energía de golpe (para el video por energía).
 func refill() -> void:
-	current = max_energy
+	current = maxi(current, max_energy)
 	_charge_start = _now()
 
 
@@ -105,7 +116,7 @@ func to_dict() -> Dictionary:
 ## Carga los datos del guardado y suma lo que se recargó mientras el juego estuvo cerrado.
 ## Si el guardado es viejo y no tiene energía, se empieza con la energía llena.
 func load_dict(data: Dictionary) -> void:
-	current = clampi(int(data.get("energy", max_energy)), 0, max_energy)
+	current = clampi(int(data.get("energy", max_energy)), 0, max_energy + MAX_EXTRA)
 	_charge_start = float(data.get("energy_charge_start", _now()))
 	update()
 
