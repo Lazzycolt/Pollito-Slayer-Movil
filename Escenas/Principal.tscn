@@ -4,7 +4,7 @@
 [ext_resource type="Script" uid="uid://b6np6lmny4ku0" path="res://Scripts/rotar.gd" id="3_rotate"]
 [ext_resource type="PackedScene" path="res://Escenas/Personajes/Pollito.tscn" id="4_pollito"]
 [ext_resource type="Script" uid="uid://d0q86s24ehwb5" path="res://Scripts/principal.gd" id="5_main"]
-[ext_resource type="Script" path="res://Scripts/hud.gd" id="6_hud"]
+[ext_resource type="Script" uid="uid://bokgd6owq42i3" path="res://Scripts/hud.gd" id="6_hud"]
 
 [sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
 sky_top_color = Color(0.32, 0.56, 0.86, 1)
@@ -41,13 +41,6 @@ roughness = 0.9
 
 [node name="Main" type="Node3D" unique_id=585320742]
 script = ExtResource("5_main")
-sardine_base_health = 8.0
-health_growth = 2.5
-boss_health_multiplier = 22.0
-sardine_base_gold = 6.0
-boss_gold_multiplier = 15.0
-damage_growth = 1.22
-upgrade_cost_growth = 1.25
 
 [node name="WorldEnvironment" type="WorldEnvironment" parent="." unique_id=1712677874]
 environment = SubResource("Env_1")

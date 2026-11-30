@@ -21,6 +21,7 @@ config/icon="res://icon.svg"
 AudioManager="*res://Scripts/audio_manager.gd"
 AdManager="*res://Scripts/ad_manager.gd"
 ButtonFeedback="*res://Scripts/button_feedback.gd"
+Talo="*uid://bpmdn8oc34pg7"
 
 [display]
 
@@ -32,7 +33,7 @@ window/handheld/orientation=1
 
 [editor_plugins]
 
-enabled=PackedStringArray("res://addons/admob/plugin.cfg")
+enabled=PackedStringArray("res://addons/admob/plugin.cfg", "res://addons/godot_mcp/plugin.cfg", "res://addons/talo/plugin.cfg")
 
 [gui]
 

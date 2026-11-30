@@ -61,6 +61,7 @@ const BOSS_NAMES := ["Foca Retriever", "Queen Mermati", "Oficial Javier Miguel",
 const SWIPE_MINIGAME_SCENE := preload("res://Escenas/Minigames/SwipeMinigame.tscn")
 ## Escena a la que se vuelve con "Salir al menú" en la pausa.
 const MAIN_MENU_SCENE := "res://Escenas/MainMenu.tscn"
+const TALO_PLAYER_ID_PATH := "user://talo_player_id.txt"
 
 @export_group("Enemigos")
 ## Vida de una sardina en la fase 1.
@@ -210,6 +211,19 @@ var daily_wheel: DailyWheel = null
 var login_menu: DailyLoginMenu = null
 ## Si había un video cargado la última vez que se actualizó el cartel del premio diario.
 var _login_ad_ready := false
+## ID persistente del jugador para Talo.
+var _talo_player_id := ""
+## Últimos valores enviados a Talo para mandar solo la diferencia con track().
+var _talo_last_stats := {
+	"current_gold": 0.0,
+	"total_taps": 0.0,
+	"energy_spent": 0.0,
+	"best_stage": 0.0,
+	"prestige_count": 0.0,
+}
+## Contadores acumulados para métricas de Talo.
+var total_taps := 0
+var energy_spent := 0
 
 ## Enemigos de turno que siguen vivos (vacío mientras aparece el grupo siguiente).
 var enemies: Array[Node3D] = []
@@ -253,7 +267,7 @@ func _ready() -> void:
 	hud.ad_requested.connect(_on_ad_requested)
 	hud.tab_opened.connect(_on_tab_opened)
 	hud.coin_collected.connect(_on_coin_collected)
-	energy =Energy.new(max_energy, energy_minutes_per_point * 60.0)
+	energy = Energy.new(max_energy, energy_minutes_per_point * 60.0)
 	prestige = Prestige.new(prestige_min_stage, gems_per_stage)
 	if reset_save_on_start:
 		SaveGame.delete()
@@ -262,6 +276,8 @@ func _ready() -> void:
 	_pollito_base_position = pollito.position
 	_spawn_wave()
 	_update_hud()
+	await _talo_identify_player()
+	_talo_sync_stats()
 
 
 ## Godot avisa con notificaciones cuando la app se cierra o pasa a segundo plano.
@@ -347,6 +363,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 ## "tap_position" es el punto de la pantalla que se tocó (Vector2.INF si fue con el teclado).
 func _attack(tap_position := Vector2.INF) -> void:
+	total_taps += 1
 	pollito.punch()
 	if enemies.is_empty():
 		return  # el golpe se ve igual, pero no hay a quién pegarle
@@ -467,6 +484,9 @@ func _finish_wave() -> void:
 func _on_stage_changed() -> void:
 	var is_record := stage > best_stage
 	best_stage = maxi(best_stage, stage)
+	_talo_track_event("stage_reached", {"stage": stage, "best_stage": best_stage})
+	_talo_set_stat("best_stage", float(best_stage))
+	_talo_set_stat("current_gold", gold)
 	hud.show_stage_banner(stage, is_record)
 	AudioManager.play_sfx("stage_up", 0.0)
 
@@ -700,6 +720,12 @@ func _on_upgrade_pressed() -> void:
 		return
 	gold -= cost
 	damage_level += 1
+	_talo_track_event("upgrade_purchased", {
+		"building": "coop",
+		"new_level": damage_level,
+		"cost": cost,
+	})
+	_talo_set_stat("current_gold", gold)
 	_finish_tutorial("first_upgrade")
 	AudioManager.play_sfx("upgrade", 0.0)
 	_save_game()
@@ -712,6 +738,12 @@ func _on_ring_pressed() -> void:
 		return
 	gold -= cost
 	ring_level += 1
+	_talo_track_event("upgrade_purchased", {
+		"building": "ring",
+		"new_level": ring_level,
+		"cost": cost,
+	})
+	_talo_set_stat("current_gold", gold)
 	AudioManager.play_sfx("upgrade", 0.0)
 	_save_game()
 	_update_hud()
@@ -739,6 +771,12 @@ func can_start_minigame() -> bool:
 func _on_minigame_pressed() -> void:
 	if not can_start_minigame() or not energy.spend(minigame_energy_cost):
 		return
+	energy_spent += minigame_energy_cost
+	_talo_track_event("energy_spent", {
+		"amount": minigame_energy_cost,
+		"remaining": energy.current,
+		"reason": "minigame",
+	})
 	_save_game()  # la energía gastada queda guardada aunque se cierre la app en el minijuego
 
 	# El combate queda en pausa: se esconden los enemigos y el HUD, y la cámara vuelve
@@ -767,6 +805,8 @@ func _on_minigame_pressed() -> void:
 func _on_minigame_ended(score: int) -> void:
 	var reward := roundf(score * get_sardine_gold() * minigame_gold_per_point)
 	gold += reward
+	_talo_track_event("minigame_finished", {"score": score, "reward": reward, "stage": stage})
+	_talo_set_stat("current_gold", gold)
 	if reward > 0.0:
 		AudioManager.play_sfx("gold", 0.0)
 	_save_game()
@@ -858,6 +898,7 @@ func _on_wheel_spin_requested(with_ad: bool) -> void:
 		var rewarded: bool = await AdManager.show_rewarded("wheel")
 		if not rewarded or daily_wheel == null or not daily.can_spin_with_ad():
 			return
+		_talo_track_event("rewarded_ad_watched", {"placement": "wheel"})
 	elif not daily.can_spin_free():
 		return
 
@@ -871,15 +912,26 @@ func _on_wheel_spin_requested(with_ad: bool) -> void:
 		"gold":
 			var reward := get_sardines_gold(amount)
 			gold += reward
+			_talo_set_stat("current_gold", gold)
 			result_text = "¡+%s oro!" % format_number(reward)
 		"energy":
 			energy.add(amount)
+			_talo_track_event("energy_gained", {
+				"amount": amount,
+				"current": energy.current,
+				"source": "wheel",
+			})
 			result_text = "¡+%d de energía!" % amount
 			result_color = Color("1e1a17")
 		"gems":
 			prestige.gems += amount
 			result_text = "¡+%d gema%s!" % [amount, "" if amount == 1 else "s"]
 			result_color = Color("1f8f8d")
+	_talo_track_event("daily_wheel_spun", {
+		"with_ad": with_ad,
+		"prize_type": str(prize.type),
+		"amount": amount,
+	})
 	_save_game()
 
 	await daily_wheel.spin_to(index)
@@ -938,10 +990,17 @@ func _on_login_claim_requested(recover: bool) -> void:
 			login_menu.set_busy(false)
 			_refresh_login_menu()
 			return
+		_talo_track_event("rewarded_ad_watched", {"placement": "streak"})
 
 	var day := daily.claim_login(recover)
 	var reward := get_login_gold(day)
 	gold += reward
+	_talo_track_event("daily_login_claimed", {
+		"day": day,
+		"recovered": recover,
+		"reward": reward,
+	})
+	_talo_set_stat("current_gold", gold)
 	_save_game()
 	AudioManager.play_sfx("reward", 0.0)
 	login_menu.queue_free()
@@ -1010,11 +1069,15 @@ func _on_prestige_upgrade_requested(id: String) -> void:
 func _on_prestige_requested() -> void:
 	if not can_prestige():
 		return
+	var gems_preview := prestige.get_gems_for_stage(stage)
+	_talo_track_event("prestige_triggered", {"stage": stage, "gems_earned": gems_preview})
 	var reward := prestige.do_prestige(stage)
+	_talo_set_stat("prestige_count", float(prestige.count))
 	stage = 1
 	fight = 1
 	gold = 0.0
 	_pending_gold = 0.0
+	_talo_set_stat("current_gold", gold)
 	hud.clear_coins()
 	damage_level = 0
 	ring_level = 0
@@ -1071,6 +1134,7 @@ func _on_pause_resume_requested() -> void:
 ## (igual que al cerrar la app: la vida a medias del enemigo no se guarda).
 func _on_pause_main_menu_requested() -> void:
 	_save_game()
+	await get_tree().create_timer(0.5).timeout
 	get_tree().change_scene_to_file(MAIN_MENU_SCENE)
 
 
@@ -1119,6 +1183,7 @@ func _on_gold_ad_pressed() -> void:
 		return
 	var reward := get_ad_gold_reward()
 	gold += reward
+	_talo_set_stat("current_gold", gold)
 	AudioManager.play_sfx("gold", 0.0)
 	_show_popup("+%s oro" % format_number(reward), Color(1.0, 0.85, 0.2), _screen_center(), 44, 1.4)
 	_save_game()
@@ -1132,6 +1197,11 @@ func _on_energy_ad_pressed() -> void:
 	if not rewarded:
 		return
 	energy.refill()
+	_talo_track_event("energy_gained", {
+		"amount": energy.max_energy,
+		"current": energy.current,
+		"source": "ad",
+	})
 	AudioManager.play_sfx("reward", 0.0)
 	_show_popup("¡Energía llena!", Color(0.55, 0.85, 1.0), _screen_center(), 44, 1.4)
 	_save_game()
@@ -1144,10 +1214,89 @@ func _watch_ad(placement: String) -> bool:
 	var rewarded: bool = await AdManager.show_rewarded(placement)
 	if rewarded:
 		ad_ready_at[placement] = Time.get_unix_time_from_system() + ad_cooldown_minutes * 60.0
+		_talo_track_event("rewarded_ad_watched", {"placement": placement})
 	return rewarded
 
 
-# ---------------------------------------------------------------- guardado
+# ---------------------------------------------------------------- guardado y talo
+
+func _get_or_create_talo_player_id() -> String:
+	if not _talo_player_id.is_empty():
+		return _talo_player_id
+	if FileAccess.file_exists(TALO_PLAYER_ID_PATH):
+		var file := FileAccess.open(TALO_PLAYER_ID_PATH, FileAccess.READ)
+		if file != null:
+			var saved_id := file.get_as_text().strip_edges()
+			if not saved_id.is_empty():
+				_talo_player_id = saved_id
+				return _talo_player_id
+	var new_id := "pollito_%s_%s" % [Time.get_ticks_usec(), str(randi() % 100000).pad_zeros(5)]
+	var write_file := FileAccess.open(TALO_PLAYER_ID_PATH, FileAccess.WRITE)
+	if write_file != null:
+		write_file.store_string(new_id)
+	_talo_player_id = new_id
+	return _talo_player_id
+
+
+func _talo_has_identity(talo: Node) -> bool:
+	if talo == null:
+		return false
+	if talo.has_method("has_identity"):
+		return bool(talo.call("has_identity"))
+	if "current_alias" in talo:
+		return talo.current_alias != null
+	return false
+
+
+func _talo_identify_player() -> void:
+	var talo := get_node_or_null("/root/Talo")
+	if talo == null:
+		return
+	var player_id := _get_or_create_talo_player_id()
+	if "players" in talo and talo.players != null and talo.players.has_method("identify"):
+		await talo.players.call("identify", "player_id", player_id)
+	elif talo.has_method("identify"):
+		await talo.call("identify", "player_id", player_id)
+
+
+func _talo_track_event(event_name: String, props: Dictionary = {}) -> void:
+	var talo := get_node_or_null("/root/Talo")
+	if not _talo_has_identity(talo):
+		return
+	if "events" in talo and talo.events != null and talo.events.has_method("track"):
+		var typed_props: Dictionary[String, String] = {}
+		for key in props:
+			typed_props[str(key)] = str(props[key])
+		talo.events.call("track", event_name, typed_props)
+
+
+func _talo_set_stat(stat_name: String, value: float) -> void:
+	var talo := get_node_or_null("/root/Talo")
+	if not _talo_has_identity(talo):
+		return
+	if talo.stats == null or not talo.stats.has_method("track"):
+		return
+	var prev := float(_talo_last_stats.get(stat_name, 0.0))
+	var delta := value - prev
+	if delta < 0.0:
+		_talo_last_stats[stat_name] = 0.0
+		if value > 0.0:
+			talo.stats.call("track", stat_name, value)
+			_talo_last_stats[stat_name] = value
+		return
+	if is_zero_approx(delta):
+		return
+	talo.stats.call("track", stat_name, delta)
+	_talo_last_stats[stat_name] = value
+
+
+func _talo_sync_stats() -> void:
+	_talo_set_stat("current_gold", gold)
+	_talo_set_stat("total_taps", float(total_taps))
+	_talo_set_stat("energy_spent", float(energy_spent))
+	_talo_set_stat("best_stage", float(best_stage))
+	_talo_set_stat("prestige_count", float(prestige.count))
+
 
 func _save_game() -> void:
 	var data := {
@@ -1158,12 +1307,15 @@ func _save_game() -> void:
 		"damage_level": damage_level,
 		"ring_level": ring_level,
 		"ad_ready_at": ad_ready_at,
+		"total_taps": total_taps,
+		"energy_spent": energy_spent,
 	}
 	data.merge(energy.to_dict())  # "energy" y "energy_charge_start"
 	data.merge(prestige.to_dict())  # "gems", "prestige_levels" y "prestige_count"
 	data.merge(tutorial.to_dict())  # "tutorial_seen"
 	data.merge(daily.to_dict())  # ruleta diaria y racha de login
 	SaveGame.save(data)
+	_talo_sync_stats()
 
 
 ## Carga la partida guardada. Lo que falte en el archivo queda con el valor de partida nueva.
@@ -1179,6 +1331,8 @@ func _load_game() -> void:
 	gold = maxf(float(data.get("gold", 0.0)), 0.0)
 	damage_level = maxi(int(data.get("damage_level", 0)), 0)
 	ring_level = maxi(int(data.get("ring_level", 0)), 0)
+	total_taps = maxi(int(data.get("total_taps", 0)), 0)
+	energy_spent = maxi(int(data.get("energy_spent", 0)), 0)
 	var saved_ads: Dictionary = data.get("ad_ready_at", {})
 	for placement in ad_ready_at:
 		ad_ready_at[placement] = float(saved_ads.get(placement, 0.0))
