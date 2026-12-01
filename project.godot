@@ -22,6 +22,7 @@ AudioManager="*res://Scripts/audio_manager.gd"
 AdManager="*res://Scripts/ad_manager.gd"
 ButtonFeedback="*res://Scripts/button_feedback.gd"
 Talo="*uid://bpmdn8oc34pg7"
+Analytics="*uid://c6uqdynxnxybj"
 
 [display]
 
