@@ -192,6 +192,8 @@ var ring_level := 0
 var energy: Energy
 ## Minijuego abierto en este momento (null si no se está jugando ninguno).
 var minigame: SwipeMinigame = null
+var _minigame_score := 0
+var _minigame_completed := false
 ## Gemas y mejoras de prestigio (se crea en _ready con los valores del Inspector).
 var prestige: Prestige
 ## Menú de prestigio abierto en este momento (null si está cerrado).
@@ -214,6 +216,7 @@ var _login_ad_ready := false
 var _session_taps := 0
 var _session_start_msec := 0
 var _total_minutes_played := 0.0
+var _last_prestige_minutes := 0.0
 
 ## Enemigos de turno que siguen vivos (vacío mientras aparece el grupo siguiente).
 var enemies: Array[Node3D] = []
@@ -266,6 +269,18 @@ func _ready() -> void:
 	_pollito_base_position = pollito.position
 	_spawn_wave()
 	_update_hud()
+	_emit_session_start()
+
+
+func _emit_session_start() -> void:
+	if not Analytics.is_identified:
+		await Analytics.identified
+		if not is_inside_tree():
+			return
+	Analytics.track_event("session_start", {
+		"stage": stage,
+		"prestige_count": prestige.count,
+	})
 
 
 ## Godot avisa con notificaciones cuando la app se cierra o pasa a segundo plano.
@@ -277,6 +292,7 @@ func _notification(what: int) -> void:
 		_save_game()
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
 		_session_start_msec = Time.get_ticks_msec()
+		_emit_session_start()
 	# Botón "atrás" de Android (en el proyecto está desactivado que cierre la app solo:
 	# "Quit On Go Back"). Cierra lo que esté abierto o, si no hay nada, abre la pausa.
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -450,6 +466,11 @@ func _finish_wave() -> void:
 	var was_boss := is_boss_fight()
 	if was_boss:
 		Analytics.add_stat("bosses-defeated")
+		Analytics.track_event("boss_defeated", {
+			"boss_name": BOSS_NAMES[_boss_index()],
+			"stage": stage,
+			"time_left": snappedf(boss_time_left, 0.1),
+		})
 	_stop_boss_alert()
 	if tutorial.current == "first_boss":
 		_finish_tutorial("first_boss")  # le ganaron al jefe: ya no hace falta el consejo
@@ -478,8 +499,8 @@ func _finish_wave() -> void:
 func _on_stage_changed() -> void:
 	var is_record := stage > best_stage
 	best_stage = maxi(best_stage, stage)
-	Analytics.track_event("stage_reached", {"stage": stage, "best_stage": best_stage})
 	if is_record:
+		Analytics.track_event("stage_reached", {"stage": stage, "best_stage": best_stage})
 		Analytics.set_player_prop("best_stage", best_stage)
 	hud.show_stage_banner(stage, is_record)
 	AudioManager.play_sfx("stage_up", 0.0)
@@ -488,6 +509,11 @@ func _on_stage_changed() -> void:
 ## Se acabó el tiempo del jefe: se va de la arena y se vuelve a la primera sardina de la fase.
 func _on_boss_timeout() -> void:
 	var boss: Node3D = enemies.pop_back()
+	Analytics.track_event("boss_failed", {
+		"boss_name": BOSS_NAMES[_boss_index()],
+		"stage": stage,
+		"health_left": snappedf(enemy_health, 0.1),
+	})
 	_show_popup("¡Se acabó el tiempo!", Color(1.0, 0.35, 0.3), _screen_center())
 	# Tutorial: la primera vez que se escapa un jefe se explica qué hacer (reemplaza al
 	# consejo del jefe, si seguía en pantalla).
@@ -714,10 +740,10 @@ func _on_upgrade_pressed() -> void:
 		return
 	gold -= cost
 	damage_level += 1
-	Analytics.track_event("upgrade_purchased", {
-		"building": "coop",
-		"new_level": damage_level,
-		"cost": cost,
+	Analytics.track_event("upgrade_bought", {
+		"building": "henhouse",
+		"level": damage_level,
+		"stage": stage,
 	})
 	_finish_tutorial("first_upgrade")
 	AudioManager.play_sfx("upgrade", 0.0)
@@ -731,10 +757,10 @@ func _on_ring_pressed() -> void:
 		return
 	gold -= cost
 	ring_level += 1
-	Analytics.track_event("upgrade_purchased", {
+	Analytics.track_event("upgrade_bought", {
 		"building": "ring",
-		"new_level": ring_level,
-		"cost": cost,
+		"level": ring_level,
+		"stage": stage,
 	})
 	AudioManager.play_sfx("upgrade", 0.0)
 	_save_game()
@@ -763,10 +789,11 @@ func can_start_minigame() -> bool:
 func _on_minigame_pressed() -> void:
 	if not can_start_minigame() or not energy.spend(minigame_energy_cost):
 		return
-	Analytics.track_event("energy_spent", {
-		"amount": minigame_energy_cost,
-		"remaining": energy.current,
-		"reason": "minigame",
+	_minigame_score = 0
+	_minigame_completed = false
+	Analytics.track_event("minigame_started", {
+		"stage": stage,
+		"energy_left": energy.current,
 	})
 	_save_game()  # la energía gastada queda guardada aunque se cierre la app en el minijuego
 
@@ -794,10 +821,17 @@ func _on_minigame_pressed() -> void:
 ## Se acabó el tiempo del minijuego: se cobra la recompensa enseguida (antes de tocar
 ## "Volver"), así no se pierde si el jugador cierra la app en la pantalla de resultados.
 func _on_minigame_ended(score: int) -> void:
+	_minigame_score = score
+	_minigame_completed = true
 	var reward := roundf(score * get_sardine_gold() * minigame_gold_per_point)
 	gold += reward
 	Analytics.add_stat("minigames-played")
-	Analytics.track_event("minigame_finished", {"score": score, "reward": reward, "stage": stage})
+	Analytics.track_event("minigame_ended", {
+		"score": score,
+		"reward": reward,
+		"stage": stage,
+		"completed": true,
+	})
 	if reward > 0.0:
 		AudioManager.play_sfx("gold", 0.0)
 	_save_game()
@@ -806,6 +840,13 @@ func _on_minigame_ended(score: int) -> void:
 
 ## El jugador tocó "Volver": se cierra el minijuego y sigue el combate donde estaba.
 func _on_minigame_closed() -> void:
+	if minigame != null and not _minigame_completed:
+		Analytics.track_event("minigame_ended", {
+			"score": _minigame_score,
+			"reward": 0.0,
+			"stage": stage,
+			"completed": false,
+		})
 	minigame.queue_free()
 	minigame = null
 	hud.visible = true
@@ -887,9 +928,12 @@ func _on_wheel_spin_requested(with_ad: bool) -> void:
 		if not daily.can_spin_with_ad() or not AdManager.is_ready():
 			return
 		var rewarded: bool = await AdManager.show_rewarded("wheel")
+		Analytics.track_event("ad_result", {
+			"placement": "wheel",
+			"result": "completed" if rewarded else "closed",
+		})
 		if not rewarded or daily_wheel == null or not daily.can_spin_with_ad():
 			return
-		Analytics.track_event("rewarded_ad_watched", {"placement": "wheel"})
 	elif not daily.can_spin_free():
 		return
 
@@ -974,13 +1018,16 @@ func _on_login_claim_requested(recover: bool) -> void:
 	login_menu.set_busy(true)
 	if recover:
 		var rewarded: bool = await AdManager.show_rewarded("streak")
+		Analytics.track_event("ad_result", {
+			"placement": "streak",
+			"result": "completed" if rewarded else "closed",
+		})
 		if login_menu == null:
 			return
 		if not rewarded:
 			login_menu.set_busy(false)
 			_refresh_login_menu()
 			return
-		Analytics.track_event("rewarded_ad_watched", {"placement": "streak"})
 
 	var day := daily.claim_login(recover)
 	var reward := get_login_gold(day)
@@ -1053,16 +1100,33 @@ func _on_prestige_upgrade_requested(id: String) -> void:
 	_update_hud()
 
 
+func _minutes_range(minutes: float) -> String:
+	if minutes < 1.0:
+		return "<1m"
+	elif minutes < 5.0:
+		return "1-5m"
+	elif minutes < 15.0:
+		return "5-15m"
+	elif minutes < 30.0:
+		return "15-30m"
+	return "30m+"
+
+
 ## Vuelve a la fase 1: se cobran las gemas y se pierden el oro, la fase y los edificios.
 ## Se mantienen las gemas, las mejoras de prestigio y la energía.
 func _on_prestige_requested() -> void:
 	if not can_prestige():
 		return
-	var gems_preview := prestige.get_gems_for_stage(stage)
-	Analytics.track_event("prestige_triggered", {"stage": stage, "gems_earned": gems_preview})
+	var elapsed_since_last := maxf(_total_minutes_played - _last_prestige_minutes, 0.0)
+	_last_prestige_minutes = _total_minutes_played
 	var reward := prestige.do_prestige(stage)
 	Analytics.add_stat("prestiges")
 	Analytics.set_player_prop("prestige_count", prestige.count)
+	Analytics.track_event("prestige_done", {
+		"prestige_number": prestige.count,
+		"minutes_since_last": snappedf(elapsed_since_last, 0.1),
+		"minutes_range": _minutes_range(elapsed_since_last),
+	})
 	stage = 1
 	fight = 1
 	gold = 0.0
@@ -1124,7 +1188,6 @@ func _on_pause_resume_requested() -> void:
 func _on_pause_main_menu_requested() -> void:
 	_flush_session_analytics()
 	_save_game()
-	await get_tree().create_timer(0.5).timeout
 	get_tree().change_scene_to_file(MAIN_MENU_SCENE)
 
 
@@ -1203,7 +1266,9 @@ func _watch_ad(placement: String) -> bool:
 	var rewarded: bool = await AdManager.show_rewarded(placement)
 	if rewarded:
 		ad_ready_at[placement] = Time.get_unix_time_from_system() + ad_cooldown_minutes * 60.0
-		Analytics.track_event("rewarded_ad_watched", {"placement": placement})
+		Analytics.track_event("ad_result", {"placement": placement, "result": "completed"})
+	else:
+		Analytics.track_event("ad_result", {"placement": placement, "result": "closed"})
 	return rewarded
 
 
@@ -1211,14 +1276,22 @@ func _watch_ad(placement: String) -> bool:
 
 ## Envía los contadores acumulados de la sesión una sola vez al cerrar, pausar o salir al menú.
 func _flush_session_analytics() -> void:
+	var taps_sent := _session_taps
 	if _session_taps > 0:
 		Analytics.add_stat("taps-total", float(_session_taps))
 		_session_taps = 0
+	var elapsed_minutes := 0.0
 	if _session_start_msec > 0:
-		var elapsed_minutes := float(Time.get_ticks_msec() - _session_start_msec) / 60000.0
-		_total_minutes_played += maxf(elapsed_minutes, 0.0)
+		elapsed_minutes = maxf(float(Time.get_ticks_msec() - _session_start_msec) / 60000.0, 0.0)
+		_total_minutes_played += elapsed_minutes
 		_session_start_msec = Time.get_ticks_msec()
 		Analytics.set_player_prop("minutes_played", roundi(_total_minutes_played))
+	Analytics.track_event("session_end", {
+		"taps": taps_sent,
+		"minutes": snappedf(elapsed_minutes, 0.1),
+		"total_minutes": roundi(_total_minutes_played),
+		"stage": stage,
+	})
 
 
 func _save_game() -> void:
@@ -1231,6 +1304,7 @@ func _save_game() -> void:
 		"ring_level": ring_level,
 		"ad_ready_at": ad_ready_at,
 		"minutes_played": _total_minutes_played,
+		"last_prestige_minutes": _last_prestige_minutes,
 	}
 	data.merge(energy.to_dict())  # "energy" y "energy_charge_start"
 	data.merge(prestige.to_dict())  # "gems", "prestige_levels" y "prestige_count"
@@ -1253,6 +1327,7 @@ func _load_game() -> void:
 	damage_level = maxi(int(data.get("damage_level", 0)), 0)
 	ring_level = maxi(int(data.get("ring_level", 0)), 0)
 	_total_minutes_played = maxf(float(data.get("minutes_played", 0.0)), 0.0)
+	_last_prestige_minutes = maxf(float(data.get("last_prestige_minutes", 0.0)), 0.0)
 	var saved_ads: Dictionary = data.get("ad_ready_at", {})
 	for placement in ad_ready_at:
 		ad_ready_at[placement] = float(saved_ads.get(placement, 0.0))
