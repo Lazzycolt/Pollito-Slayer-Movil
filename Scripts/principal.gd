@@ -217,6 +217,8 @@ var _session_taps := 0
 var _session_start_msec := 0
 var _total_minutes_played := 0.0
 var _last_prestige_minutes := 0.0
+## True mientras el juego está en segundo plano por un video (no cuenta como fin de sesión).
+var _paused_for_ad := false
 
 ## Enemigos de turno que siguen vivos (vacío mientras aparece el grupo siguiente).
 var enemies: Array[Node3D] = []
@@ -288,11 +290,19 @@ func _emit_session_start() -> void:
 ## por eso se guarda también al pausar.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED:
-		_flush_session_analytics()
+		# El video de AdMob se abre en otra pantalla y Android pausa el juego: eso no es
+		# salir del juego, así que se guarda pero la sesión sigue (no se manda session_end).
+		if what == NOTIFICATION_APPLICATION_PAUSED and AdManager.is_showing():
+			_paused_for_ad = true
+		else:
+			_flush_session_analytics()
 		_save_game()
 	elif what == NOTIFICATION_APPLICATION_RESUMED:
-		_session_start_msec = Time.get_ticks_msec()
-		_emit_session_start()
+		if _paused_for_ad:
+			_paused_for_ad = false  # volvió del video: sigue la misma sesión
+		else:
+			_session_start_msec = Time.get_ticks_msec()
+			_emit_session_start()
 	# Botón "atrás" de Android (en el proyecto está desactivado que cierre la app solo:
 	# "Quit On Go Back"). Cierra lo que esté abierto o, si no hay nada, abre la pausa.
 	elif what == NOTIFICATION_WM_GO_BACK_REQUEST:
@@ -1117,12 +1127,16 @@ func _minutes_range(minutes: float) -> String:
 func _on_prestige_requested() -> void:
 	if not can_prestige():
 		return
-	var elapsed_since_last := maxf(_total_minutes_played - _last_prestige_minutes, 0.0)
-	_last_prestige_minutes = _total_minutes_played
+	var minutes_now := _get_total_minutes()
+	var elapsed_since_last := maxf(minutes_now - _last_prestige_minutes, 0.0)
+	_last_prestige_minutes = minutes_now
+	var prestige_stage := stage
 	var reward := prestige.do_prestige(stage)
 	Analytics.add_stat("prestiges")
 	Analytics.set_player_prop("prestige_count", prestige.count)
 	Analytics.track_event("prestige_done", {
+		"stage": prestige_stage,
+		"gems_earned": reward,
 		"prestige_number": prestige.count,
 		"minutes_since_last": snappedf(elapsed_since_last, 0.1),
 		"minutes_range": _minutes_range(elapsed_since_last),
@@ -1273,6 +1287,15 @@ func _watch_ad(placement: String) -> bool:
 
 
 # ---------------------------------------------------------------- analíticas y guardado
+
+## Minutos jugados en total, contando la sesión actual (_total_minutes_played solo se
+## actualiza al cerrar la sesión).
+func _get_total_minutes() -> float:
+	var session_minutes := 0.0
+	if _session_start_msec > 0:
+		session_minutes = maxf(float(Time.get_ticks_msec() - _session_start_msec) / 60000.0, 0.0)
+	return _total_minutes_played + session_minutes
+
 
 ## Envía los contadores acumulados de la sesión una sola vez al cerrar, pausar o salir al menú.
 func _flush_session_analytics() -> void:
