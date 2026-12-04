@@ -56,7 +56,17 @@ En la PC, el clic hace lo mismo que tocar la pantalla. Los videos muestran un an
 
 ## Exportar a Android
 
-1. Instalar las plantillas de export de Godot 4.7, Java 17 y el Android SDK. Las rutas se configuran en **Editor > Configuración del editor > Exportar > Android**.
+1. Instalar las plantillas de export de Godot 4.7, Java 17 y el Android SDK. Del SDK hacen falta estos paquetes (desde Android Studio: **SDK Manager > SDK Tools**, o por consola con `sdkmanager`):
+   - Android SDK Build-Tools 36 (`build-tools;36.0.0`)
+   - Android SDK Platform-Tools (`platform-tools`)
+   - Android SDK Platform 36 (`platforms;android-36`)
+   - Android SDK Command-line Tools
+
+   Las rutas se configuran en **Editor > Configuración del editor > Exportar > Android**. Cada PC tiene las suyas, porque no se guardan en el proyecto:
+   - **Android SDK Path:** normalmente `C:\Users\<usuario>\AppData\Local\Android\Sdk`
+   - **Java SDK Path:** la carpeta del JDK 17
+
+   Si al abrir Godot aparece `Unable to open Android 'build-tools' directory`, la ruta del SDK está mal o falta el paquete Build-Tools.
 2. **Proyecto > Instalar plantilla de compilación de Android.** Crea la carpeta `android/`, que no se sube al repositorio. Hace falta porque AdMob se agrega al APK con **Gradle build**.
 3. El plugin de AdMob ya está en `addons/admob`. Si falta la librería de Android: **Proyecto > Herramientas > AdMob Manager > Android > Download & Install**.
 4. **Proyecto > Exportar > Android.** El preset ya trae Gradle build, `min_sdk` 24, los permisos necesarios y el paquete `com.lazzycolt.pollitoslayermovil`. El APK sale en `../builds/`, fuera del repositorio.
