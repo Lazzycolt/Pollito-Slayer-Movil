@@ -21,7 +21,7 @@ Más capturas en [`Docs/Capturas/`](Docs/Capturas/).
 | Plataforma | Android, en vertical |
 | Controles | Tap y swipe |
 | Monetización | Videos con recompensa, siempre opcionales (AdMob) |
-| Versión actual | 1.4 |
+| Versión actual | 1.6 |
 
 ## Cómo se juega
 
@@ -32,7 +32,8 @@ Más capturas en [`Docs/Capturas/`](Docs/Capturas/).
    - **Ring:** más oro por enemigo.
 4. La **energía** se gasta en minijuegos cortos, como el combo de swipes, y se recarga sola con el tiempo (también con el juego cerrado).
 5. Desde la fase 5 podés hacer **prestigio**: reiniciás la partida a cambio de gemas, que compran mejoras permanentes.
-6. Si querés, podés ver un video para ganar oro o recargar la energía. Nunca es obligatorio.
+6. Cada día podés girar la **ruleta diaria** y cobrar el **premio por racha** si entrás días seguidos.
+7. Si querés, podés ver un video para ganar oro, recargar la energía, girar otra vez la ruleta o recuperar la racha. Nunca es obligatorio.
 
 Los jefes, en orden: Foca Retriever, Queen Mermati, Oficial Javier Miguel y Orca Nostra.
 
@@ -43,7 +44,9 @@ Los jefes, en orden: Foca Retriever, Queen Mermati, Oficial Javier Miguel y Orca
 - Mejoras con oro, energía con recarga por tiempo y prestigio con 5 mejoras permanentes
 - Minijuego de combo de swipes
 - HUD con pestañas y tutorial con consejos la primera vez que se juega
+- Ruleta diaria y premio por racha de días seguidos
 - Videos con recompensa de AdMob
+- Analíticas de juego con Talo
 - Guardado automático, pausa y opciones de volumen, vibración y tutorial
 
 ## Abrir el proyecto
@@ -88,7 +91,7 @@ Docs/           Documentos del proyecto (Godot no la importa)
 
 ## Documentos
 
-- [Game Design Document](Docs/GDD_Pollito_Slayer_Movil.docx)
+- [Game Design Document](Docs/GDD_Pollito_Slayer_Movil.pdf) (también en [Word](Docs/GDD_Pollito_Slayer_Movil.docx))
 - [One pager](Docs/OnePager_Pollito_Slayer_Movil.pdf)
 - [Planilla de balance](Docs/Balance_Pollito_Slayer_Movil.xlsx): vida y oro por fase, costos de mejoras
 
@@ -97,5 +100,6 @@ Docs/           Documentos del proyecto (Godot no la importa)
 - Música y efectos de sonido: Ignacio Gomez
 - Partículas: [Particle Pack de Kenney](https://kenney.nl) (CC0)
 - Fuentes: [Lilita One](https://fonts.google.com/specimen/Lilita+One) y [Nunito](https://fonts.google.com/specimen/Nunito) (SIL Open Font License). Las licencias están en `Assets/UI/Fonts/`.
+- Analíticas: [Talo](https://trytalo.com)
 - Anuncios: [Godot AdMob](https://github.com/poingstudios/godot-admob-plugin) de Poing Studios
 - Motor: [Godot Engine](https://godotengine.org)
